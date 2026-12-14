@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Track identity check</title>
+<style>
+:root{--bg:#f6f7f4;--card:#fff;--ink:#1c2420;--muted:#5d6a63;--line:#d6dcd6;--accent:#1f6f4a;--bad:#b3261e;--warn:#8a5a00;--sel:#e3f1e9}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121815;--card:#1b231f;--ink:#e6ebe7;--muted:#9aa89f;--line:#2f3a34;--accent:#5fbf8d;--bad:#ff8a80;--warn:#e0b050;--sel:#23362c}}
+:root[data-theme="dark"]{--bg:#121815;--card:#1b231f;--ink:#e6ebe7;--muted:#9aa89f;--line:#2f3a34;--accent:#5fbf8d;--bad:#ff8a80;--warn:#e0b050;--sel:#23362c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:8px 0}h2{font-size:18px;margin:28px 0 6px}
+p,li{color:var(--muted)}
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:8px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.bar strong{color:var(--ink)}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:6px 12px;border-radius:6px;cursor:pointer}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:10px 0}
+.card.done{border-left:4px solid var(--accent)}
+.head{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}
+.head b{color:var(--ink)}
+.strip{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}
+.shot{flex:0 0 auto;text-align:center;font-size:12px;color:var(--muted);border:2px solid transparent;border-radius:6px;padding:2px}
+.shot img{display:block;height:150px;width:auto;border-radius:4px}
+.shot.pick{cursor:pointer}.shot.chosen{border-color:var(--bad)}
+.choices{display:flex;gap:14px;flex-wrap:wrap;margin-top:4px}
+.choices label{cursor:pointer;color:var(--ink)}
+.pair{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}
+.note{color:var(--warn);font-size:13px}
+.hint{font-size:13px}
+textarea{width:100%;min-height:70px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px}
+@media (max-width:600px){.shot img{height:110px}}
+</style>
+</head>
+<body>
+<div class="bar">
+  <strong id="progress">0 / 0 reviewed</strong>
+  <button class="primary" id="exportBtn">Export review JSON</button>
+  <button id="themeBtn" aria-label="Toggle dark or light theme">Theme</button>
+  <span id="saveNote" class="hint"></span>
+</div>
+<main>
+  <h1>Track identity check</h1>
+  <p id="meta"></p>
+  <p>The tracker gives every person a number. Numbers are only labels, so ignore them and judge the pictures. Nothing here changes the tracker; your answers only measure it.</p>
+  <h2>A. Does each track follow one player?</h2>
+  <p>Each strip is one track over time, left to right (time in seconds from the start of the clip). Choose <b>Same player throughout</b> if every picture shows the same person (same shirt, build, kit number if visible).
+     Choose <b>Different players</b> if it jumps to someone else; then click the first picture where it becomes a different player. Choose <b>Unusable</b> if the strip is mostly a crowd, staff or too small to tell.</p>
+  <div id="tracks"></div>
+  <h2>B. Were these two tracks the same player?</h2>
+  <p>Each pair shows where a track ended (left) and where a new track began a moment later and close by (right). Choose <b>Same player</b> if it is the same person (the tracker lost and re-found them),
+     <b>Different players</b> if not, or <b>Can't tell</b>.</p>
+  <div id="links"></div>
+  <h2>Finish</h2>
+  <p>Press <b>Export review JSON</b>, save the file, and tell Claude where it is. Your answers are also kept in this browser while you work.</p>
+  <textarea id="exportBox" readonly placeholder="Export text appears here if the download is blocked."></textarea>
+</main>
+<script>
+const DATA=__REVIEW_DATA__;
+const KEY='trackreview:'+DATA.meta.tracks_sha256;
+let state={tracks:{},links:{}};
+try{const s=localStorage.getItem(KEY);if(s)state=JSON.parse(s);}catch(e){}
+const $=id=>document.getElementById(id);
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state));$('saveNote').textContent='Saved in this browser';}catch(e){$('saveNote').textContent='Autosave unavailable; export before closing';}}
+function el(tag,attrs,...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs||{})){if(k==='class')e.className=v;else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else e.setAttribute(k,v);}for(const c of kids)e.append(c);return e;}
+function radios(name,options,current,onChange){
+  const box=el('div',{class:'choices'});
+  for(const[val,label]of options){
+    const input=el('input',{type:'radio',name:name,value:val});if(current===val)input.checked=true;
+    input.addEventListener('change',()=>onChange(val));
+    box.append(el('label',{},input,' '+label));
+  }
+  return box;
+}
+function progress(){
+  const t=Object.values(state.tracks).filter(v=>v.verdict).length,l=Object.values(state.links).filter(v=>v.verdict).length;
+  $('progress').textContent=`${t + l} / ${DATA.tracks.length + DATA.links.length} reviewed (tracks ${t}/${DATA.tracks.length}, pairs ${l}/${DATA.links.length})`;
+}
+function renderTracks(){
+  const root=$('tracks');root.textContent='';
+  for(const tr of DATA.tracks){
+    const st=state.tracks[tr.id]||{};
+    const card=el('div',{class:'card'+(st.verdict?' done':'')});
+    const kind=tr.classes.includes(1)&&!tr.classes.includes(0)?'referee class':tr.classes.length>1?'player+referee classes':'player class';
+    card.append(el('div',{class:'head'},el('b',{},'Track '+tr.id),`${tr.t0}s to ${tr.t1}s · ${tr.observations} observations · ${kind}`));
+    const strip=el('div',{class:'strip'});
+    tr.crops.forEach((c,i)=>{
+      const shot=el('div',{class:'shot'+(st.verdict==='different'?' pick':'')+(st.change_before_crop===i?' chosen':'')},el('img',{src:c.img,alt:`track ${tr.id} at ${c.t}s`}),el('div',{},c.t+'s'));
+      if(st.verdict==='different')shot.addEventListener('click',()=>{state.tracks[tr.id].change_before_crop=(state.tracks[tr.id].change_before_crop===i?null:i);save();renderTracks();});
+      strip.append(shot);
+    });
+    card.append(strip);
+    card.append(radios('t'+tr.id,[['same','Same player throughout'],['different','Different players'],['unusable','Unusable']],st.verdict,v=>{
+      state.tracks[tr.id]={...(state.tracks[tr.id]||{}),verdict:v};if(v!=='different')state.tracks[tr.id].change_before_crop=null;save();renderTracks();progress();}));
+    if(st.verdict==='different')card.append(el('div',{class:'note'},'Click the first picture where it becomes a different player (optional but useful).'));
+    root.append(card);
+  }
+}
+function renderLinks(){
+  const root=$('links');root.textContent='';
+  if(!DATA.links.length)root.append(el('p',{},'No probable broken links.'));
+  for(const lk of DATA.links){
+    const key=lk.a+'-'+lk.b,st=state.links[key]||{};
+    const card=el('div',{class:'card'+(st.verdict?' done':'')});
+    card.append(el('div',{class:'head'},el('b',{},`Track ${lk.a} → track ${lk.b}`),`gap ${lk.gap_s}s`));
+    card.append(el('div',{class:'pair'},
+      el('div',{class:'shot'},el('img',{src:lk.img_a,alt:'end of earlier track'}),el('div',{},`ended ${lk.a_end_t}s`)),
+      el('div',{class:'shot'},el('img',{src:lk.img_b,alt:'start of later track'}),el('div',{},`began ${lk.b_start_t}s`))));
+    card.append(radios('l'+key,[['same','Same player'],['different','Different players'],['unsure',"Can't tell"]],st.verdict,v=>{state.links[key]={verdict:v};save();renderLinks();progress();}));
+    root.append(card);
+  }
+}
+function buildExport(){
+  return {kind:'track_identity_review',schema_version:1,tracks_sha256:DATA.meta.tracks_sha256,window_seconds:DATA.meta.window_seconds,
+    tracks_expected:DATA.tracks.length,links_expected:DATA.links.length,tracks:state.tracks,links:state.links,reviewed_at:new Date().toISOString()};
+}
+$('exportBtn').addEventListener('click',()=>{
+  const text=JSON.stringify(buildExport(),null,1);$('exportBox').value=text;
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download='track-identity-review.json';document.body.append(a);a.click();a.remove();}catch(e){}
+});
+$('themeBtn').addEventListener('click',()=>{const r=document.documentElement;const dark=getComputedStyle(r).getPropertyValue('--bg').trim()==='#121815';r.setAttribute('data-theme',dark?'light':'dark');});
+const m=DATA.meta;
+$('meta').textContent=`Window ${m.window_seconds[0]}s to ${m.window_seconds[1]}s of the clip · ${m.tracks_shown} tracks in the window · ${m.links_shown} probable broken links (whole clip) · tracks file ${m.tracks_sha256.slice(0,10)}…`;
+renderTracks();renderLinks();progress();
+</script>
+</body>
+</html>

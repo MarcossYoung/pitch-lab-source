@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "videoanalyst"
+version = "0.1.0"
+description = "Rugby video analysis pipeline scaffold: ingestion and pitch calibration."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "opencv-python",
+    "ultralytics",
+    "numpy",
+    "matplotlib",
+    "imageio-ffmpeg",
+]
+
+[project.optional-dependencies]
+training = ["torch>=2.6"]
+camera-calibration = ["scipy>=1.11,<2"]
+
+[project.scripts]
+videoanalyst-ingest = "videoanalyst.ingest:main"
+videoanalyst-calibrate = "videoanalyst.calibration:main"
+videoanalyst-detect = "videoanalyst.detection:main"
+videoanalyst-track = "videoanalyst.tracking:main"
+videoanalyst-teams = "videoanalyst.teams:main"
+videoanalyst-overlay = "videoanalyst.visualize:main"
+videoanalyst-benchmark = "videoanalyst.benchmark:main"
+videoanalyst-auto-calibration = "videoanalyst.auto_calibration:main"
+videoanalyst-pitch-detector = "videoanalyst.pitch_detector:main"
+videoanalyst-pitch-collection = "videoanalyst.pitch_collection:main"
+videoanalyst-pitch-learning-curve = "videoanalyst.pitch_learning_curve:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+videoanalyst = ["pitch_dashboard.html", "positioning_review.html", "positioning_map.html", "trackers/*.yaml", "track_review.html", "labeling_app/static/*"]

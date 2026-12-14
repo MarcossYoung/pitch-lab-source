@@ -1,0 +1,20 @@
+{
+ "_note": "Friends-only build. No personal contact details. Replace before inviting anyone else.",
+ "send_to": "the person who sent you this link",
+ "contact": "the person who sent you this link",
+ "org_name": "the person who sent you this link",
+ "project_name": "Pitch Lab",
+ "country": "private test among friends",
+ "consent_version": "v0.2-draft-friends",
+ "consent_date": "2026-12-14",
+ "consent_draft_notice": "DRAFT for a private test among friends. Not reviewed by a lawyer.",
+ "use_extra": "We will not publish your frames as a public dataset.",
+ "team": "only them",
+ "storage_place": "their own computer and private cloud storage",
+ "publish_safeguard": "blur faces",
+ "retention": "Until you ask us to delete it",
+ "delete_days": "30",
+ "rights_text": "You can ask to see, correct or delete what you sent at any time.",
+ "grounds_line": "our model has learned from only 2 grounds so far.",
+ "source_url": "https://github.com/MarcossYoung/pitch-lab-source"
+}

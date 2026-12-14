@@ -1,0 +1,29 @@
+{
+ "match_id": "oldglory-v-miami-20250419",
+ "video": "data/OldGloryVSMiamiSharks/20250419_OldGloryDC_v_MiamiSharks_Cam1_Wide.mp4",
+ "play_periods": [
+  [
+   480,
+   3670
+  ],
+  [
+   4545,
+   7870
+  ]
+ ],
+ "play_periods_source": "benchmark/detection_testset_oldglory/manifest.json (videos.oldglory)",
+ "anchor_corpus": null,
+ "reference_annotation": null,
+ "pitch": "no anchor corpus and no in-goal depths: no camera, no pitch positions",
+ "referee_rule": {
+  "id": "miami-v-houston-yellow-shirt",
+  "validated_for_this_match": false,
+  "note": "the Miami v Houston yellow-shirt rule is applied unchanged and is NOT validated for Old Glory v Miami: do not read `referee` (or its absence) as correct"
+ },
+ "seek_numbering": "unverified",
+ "weights": "output/finetune/e1-v8s-1280/best.pt",
+ "imgsz": 1280,
+ "sample_fps": 5.0,
+ "measured_seconds_per_30s": 254,
+ "measured_source": "output/detector_timing/clip-oldglory-1000-e1/timing.json (no camera or positions)"
+}

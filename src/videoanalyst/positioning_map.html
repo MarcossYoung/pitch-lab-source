@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>R0 · Player reference map</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101c26;color:#e8eff4;font:15px system-ui,sans-serif}main{max-width:1700px;margin:auto;padding:24px}h1{font-size:25px;margin:5px 0}p{line-height:1.5}header small{color:#8dd8ca;letter-spacing:.13em}.warning{background:#3c311e;color:#ffdfa0;padding:12px;border-left:4px solid #e9b554;border-radius:4px}nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:18px 0}button,select{font:inherit;padding:9px;background:#233746;color:#fff;border:1px solid #516775;border-radius:5px}button{cursor:pointer}button:disabled{opacity:.35}.views{display:grid;grid-template-columns:1.1fr 1fr;gap:18px}.panel{background:#182b39;padding:14px;border-radius:8px;min-width:0}h2{font-size:16px;margin:0 0 10px;color:#b7cdd8}svg{width:100%;display:block}#source{background:#091016}#pitch{background:#1e4739;border-radius:4px}#summary,#legend{color:#b7cdd8;margin:12px 0}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:8px;border-bottom:1px solid #34505e}tbody tr{cursor:pointer}tbody tr:hover,tbody tr.selected{background:#304e60}.scroll{overflow:auto;max-height:360px}circle{cursor:pointer}button:focus-visible,select:focus-visible{outline:3px solid #fff}#details{white-space:pre-wrap;min-height:44px}footer{color:#a6b9c3;font-size:13px;margin-top:20px}@media(max-width:1000px){.views{grid-template-columns:1fr}main{padding:12px}}
+</style></head><body><main>
+<header><small id="eyebrow">VIDEO ANALYST / MANUAL REFERENCE / R0</small><h1 id="heading">Player positions on the pitch</h1><p id="description">Reviewed ground-point clicks projected through a manual pitch fit. Six sparse snapshots — not tracking, interpolation or automatic detections.</p></header>
+<div class="warning">Provisional reference, not approved ground truth. Camera-fit uncertainty remains, especially at 574s. Obstructed pitch landmarks remain excluded from fitting.</div>
+<nav><button id="prev" aria-label="Previous frame">← Previous</button><label>Frame <select id="frame"></select></label><button id="next" aria-label="Next frame">Next →</button><label>Projection <select id="mode"><option value="fixed_position">Fixed-position camera · default</option><option value="legacy_homography">Homography · sensitivity comparison</option></select></label><label><input type="checkbox" id="labels" checked> IDs</label><label id="hideOutsideLabel" hidden><input type="checkbox" id="hideOutside"> Hide outside candidates (preview)</label></nav>
+<div id="summary"></div><div class="views"><section class="panel"><h2>Source · manual ground points</h2><svg id="source" role="img" aria-label="Source frame with reviewed ground points"></svg></section><section class="panel"><h2>2D pitch · metres</h2><svg id="pitch" role="img" aria-label="Projected manual player positions"></svg></section></div>
+<p id="legend">Teal: Miami Sharks · gold: Houston Sabercats · grey: unknown. Orange ring: outside landmark support. Click a dot or row to link both views.</p>
+<p id="details">Select a player to inspect raw coordinates.</p><div class="warning" id="frameWarnings"></div>
+<div id="r1Summary" style="margin:12px 0"></div>
+<section class="panel" style="margin-top:18px"><h2>All reviewed observations · hidden ground points and non-players stay listed</h2><div class="scroll"><table><thead><tr><th>Identity / observation</th><th>Team / role</th><th>Ground</th><th>x (m)</th><th>y (m)</th><th>Map status</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<section id="detectionPanel" class="panel" style="margin-top:18px" hidden><h2>All automatic person detections · not all are players</h2><p>These are native-image candidates. Unmatched detections need review; they are not automatically false positives. Click a row to inspect its box.</p><div class="scroll"><table><thead><tr><th>Detection</th><th>Confidence</th><th>Association</th><th>Reviewed observation</th></tr></thead><tbody id="detectionRows"></tbody></table></div></section>
+<footer>No smoothing, held positions, hidden-foot estimates or off-pitch clamping. Positions outside the drawn field are retained. A/B axes preserve the calibration convention, not team attacking direction. Differences between projection modes are sensitivity, not measured player error. Unresolved groups are not individual dots.</footer>
+</main><script id="data" type="application/json">__MAP_DATA__</script><script>
+'use strict';
+const DATA=JSON.parse(document.getElementById('data').textContent), M=DATA.map, $=id=>document.getElementById(id), NS='http://www.w3.org/2000/svg';
+const R1=M.variant==='R1_vs_R0',FILTERED=R1&&!!M.pitch_filter_policy;if(FILTERED)$('hideOutsideLabel').hidden=false;
+let selected=null;
+const color=p=>p.team_id==='miami_sharks'?'#57e1ca':p.team_id==='houston_sabercats'?'#ffc35c':'#aebac3';
+const label=p=>p.identity_status==='confirmed'?p.identity_id:p.observation_id;
+function el(tag,attrs={},text){const n=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text!==undefined)n.textContent=text;return n;}
+function line(svg,x1,y1,x2,y2,dashed=false){svg.append(el('line',{x1,y1,x2,y2,stroke:'#b8d6c8','stroke-width':.16,...(dashed?{'stroke-dasharray':'1.2 1.1'}:{})}));}
+function text(svg,x,y,value,size=1.6){svg.append(el('text',{x,y,fill:'#e7f4ed','font-size':size,'text-anchor':'middle'},value));}
+function pick(id){selected=id;render();}
+function dot(svg,x,y,p,r){const active=selected===p.observation_id;const group=el('g');const c=el('circle',{cx:x,cy:y,r:active?r*1.5:r,fill:color(p),stroke:active?'#fff':p.outside_landmark_support?'#ff7f36':'#102a27','stroke-width':r*.4});c.append(el('title',{},label(p)));group.append(c);if($('labels').checked)group.append(el('text',{x:x+r*1.6,y:y-r*1.3,fill:'#fff','font-size':r*2.2,stroke:'#10212b','stroke-width':r*.3,'paint-order':'stroke'},label(p)));group.addEventListener('click',()=>pick(p.observation_id));svg.append(group);}
+function pairMark(svg,a,b,p,r){svg.append(el('line',{x1:a.x,y1:a.y,x2:b.x,y2:b.y,stroke:'#ed87ff','stroke-width':r*.5}));const sq=el('rect',{x:b.x-r,y:b.y-r,width:r*2,height:r*2,fill:'none',stroke:'#ed87ff','stroke-width':r*.5});sq.addEventListener('click',()=>pick(p.observation_id));svg.append(sq);}
+function render(){
+ const i=Number($('frame').value),f=M.frames[i],mode=$('mode').value,source=$('source'),pitch=$('pitch'),rows=$('rows');
+ $('prev').disabled=i===0;$('next').disabled=i===M.frames.length-1;
+ source.replaceChildren();pitch.replaceChildren();rows.replaceChildren();source.setAttribute('viewBox',`0 0 ${f.width} ${f.height}`);
+ source.append(el('image',{href:DATA.images[String(f.frame_index)],width:f.width,height:f.height}));
+ if(R1){
+  $('detectionRows').replaceChildren();
+  for(const d of f.detections){const b=d.bbox_xyxy,active=selected===d.detection_id;const region=d.pitch_filter?.state;const hide=FILTERED&&$('hideOutside').checked&&d.pitch_filter.preview_hide_candidate&&!active;const box=el('rect',{x:b[0],y:b[1],width:b[2]-b[0],height:b[3]-b[1],fill:'none',stroke:active?'#fff':region==='outside'?'#8fa3b3':d.association_status==='unmatched_needs_review'?'#ff8d70':'#ed87ff','stroke-width':active?4:1.5});box.addEventListener('click',()=>pick(d.detection_id));if(!hide)source.append(box);
+   const tr=document.createElement('tr');for(const v of [d.detection_id,d.confidence.toFixed(3),d.association_status+(region?' · pitch: '+region:''),d.matched_observation_id||'—']){const td=document.createElement('td');td.textContent=v;tr.append(td);}tr.addEventListener('click',()=>pick(d.detection_id));$('detectionRows').append(tr);
+   if(active)$('details').textContent=d.detection_id+' · '+d.association_status+' · bbox bottom centre ('+d.estimated_ground_pixel.x.toFixed(2)+', '+d.estimated_ground_pixel.y.toFixed(2)+') px';
+  }
+ }
+ const L=M.pitch.playing_area_length_m,W=M.pitch.playing_area_width_m,da=M.pitch.in_goal_depth_a_m??0,db=M.pitch.in_goal_depth_b_m??0;
+ const mapped=f.players.filter(p=>p.positions[mode]?.status==='projected_provisional');
+ // Expand the view for off-pitch coordinates; never silently clamp them to a boundary.
+ const xs=mapped.map(p=>p.positions[mode].x_m),ys=mapped.map(p=>p.positions[mode].y_m);
+ if(R1)for(const p of f.players){const q=p.r1.positions[mode];if(q?.status==='projected_provisional'){xs.push(q.x_m);ys.push(q.y_m);}}
+ const xmin=Math.min(-da-8,...xs.map(x=>x-4)),xmax=Math.max(L+db+8,...xs.map(x=>x+4)),ymin=Math.min(-7,...ys.map(y=>y-4)),ymax=Math.max(W+7,...ys.map(y=>y+4));
+ pitch.setAttribute('viewBox',`${xmin} ${ymin} ${xmax-xmin} ${ymax-ymin}`);
+ pitch.append(el('rect',{x:0,y:0,width:L,height:W,fill:'#245943'}));
+ for(const x of [0,5,22,L/2-10,L/2,L/2+10,L-22,L-5,L])line(pitch,x,0,x,W,[5,L/2-10,L/2+10,L-5].includes(x));
+ for(const y of [0,5,15,W-15,W-5,W])line(pitch,0,y,L,y,y!==0&&y!==W);
+ if(da>0){line(pitch,-da,0,-da,W);line(pitch,-da,0,0,0);line(pitch,-da,W,0,W);}if(db>0){line(pitch,L+db,0,L+db,W);line(pitch,L,0,L+db,0);line(pitch,L,W,L+db,W);}
+ text(pitch,L/2,-3,'Touchline A · y = 0');text(pitch,L/2,W+4,'Touchline B · y = '+W);
+ text(pitch,0,-3,'Goal A · x = 0');text(pitch,L,-3,'Goal B · x = '+L);
+ for(const x of [22,L/2,L-22])text(pitch,x,W+2,x+'m',1.3);
+ for(const p of f.players){
+  const pos=p.positions[mode],ok=pos?.status==='projected_provisional';
+  if(p.role==='player'&&p.ground_status==='visible'&&p.ground_pixel)dot(source,p.ground_pixel.x,p.ground_pixel.y,p,6);
+  if(ok)dot(pitch,pos.x_m,pos.y_m,p,.62);
+  if(R1&&p.r1.positions[mode]?.status==='projected_provisional'){
+   const q=p.r1.positions[mode];pairMark(pitch,{x:pos.x_m,y:pos.y_m},{x:q.x_m,y:q.y_m},p,.7);
+   pairMark(source,p.ground_pixel,p.r1.ground_pixel,p,7);
+  }
+  const tr=document.createElement('tr');if(p.observation_id===selected)tr.className='selected';
+  let status=p.not_mapped_reason||(ok?[p.outside_landmark_support?'outside landmark support':'provisional',pos.outside_playing_area?'outside playing area':''].filter(Boolean).join(' · '):pos?.reason||'unavailable');
+  if(R1)status+=' · R1: '+(p.r1.disagreement_metres[mode]!==undefined?p.r1.disagreement_metres[mode].toFixed(2)+'m disagreement':p.r1.exclusion_reason||'projection unavailable');
+  for(const v of [label(p),p.team_id+' / '+p.role,p.ground_status,ok?pos.x_m.toFixed(2):'—',ok?pos.y_m.toFixed(2):'—',status]){const td=document.createElement('td');td.textContent=v;tr.append(td);}
+  tr.addEventListener('click',()=>pick(p.observation_id));rows.append(tr);
+  if(p.observation_id===selected){const b=p.bbox_xyxy;source.append(el('rect',{x:b[0],y:b[1],width:b[2]-b[0],height:b[3]-b[1],fill:'none',stroke:'#fff','stroke-width':2}));$('details').textContent=label(p)+' · '+p.observation_id+'\n'+(ok?`Pitch (${pos.x_m.toFixed(3)}, ${pos.y_m.toFixed(3)}) m · raw pixel (${p.ground_pixel.x.toFixed(2)}, ${p.ground_pixel.y.toFixed(2)})`:'Not mapped: '+status);}
+  if(R1&&p.observation_id===selected)$('details').textContent+='\n'+status+' · image match '+p.r1.association_status+(p.r1.match_iou!==undefined?' (IoU '+p.r1.match_iou.toFixed(3)+')':'');
+ }
+ if(!selected)$('details').textContent='Select a player to inspect raw coordinates.';
+ $('summary').textContent=`${f.timestamp_seconds}s · native frame ${f.frame_index} · ${mapped.length}/${f.counts.eligible_ground_points} eligible ground points projected · ${f.counts.observations} reviewed observations · ${f.counts.outside_landmark_support} outside landmark support`;
+ const warnings=['Reference approval pending.',f.inventory_complete?'Inventory reviewed.':'Inventory NOT marked complete.',f.unresolved_groups?'Unresolved player groups present; no hidden players inferred.':'',f.reference.visibility_review_pending?'Pitch-landmark obstruction review pending.':'Marked obstructed pitch landmarks excluded.',f.notes];
+ if(f.timestamp_seconds===574)warnings.push('574s: larger fixed-camera reference disagreement. Inspect both modes; neither is approved truth.');
+ $('frameWarnings').textContent=warnings.filter(Boolean).join(' ');
+ if(R1){const v=f.r1_metrics[mode],c=f.r1_counts;$('r1Summary').textContent=`R1: ${v.count}/${v.eligible_ground_points} ground points compared · median ${v.median===null?'N/A':v.median.toFixed(2)}m · P95 ${v.p95===null?'N/A':v.p95.toFixed(2)}m · ${c.unmatched_reviewed_players} unmatched reviewed players · ${c.ambiguous_player_matches} ambiguous player matches · ${c.unmatched_detections_needing_review} unmatched person detections. Descriptive only: associations and references are not approved.`;}
+}
+if(R1){document.title='R1 vs R0 · Player positioning';$('eyebrow').textContent='VIDEO ANALYST / R1 vs R0';$('heading').textContent='Automatic ground points vs manual reference';$('description').textContent='Same manual pitch fit. R0 circles are your ground clicks; R1 magenta squares are detector box-bottom centres. Links show disagreement, not camera accuracy.';$('legend').textContent='Circles: manual R0 (teal Miami / gold Houston / grey unknown). Magenta squares and links: automatic R1. Orange circle ring: outside landmark support. Team/identity colours are manual labels, not automatic classifications. All image-space associations remain unreviewed.';$('detectionPanel').hidden=false;}
+M.frames.forEach((f,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=f.timestamp_seconds+'s · frame '+f.frame_index;$('frame').append(o);});
+$('frame').value='0';$('frame').addEventListener('change',()=>{selected=null;render();});$('mode').addEventListener('change',render);$('labels').addEventListener('change',render);$('hideOutside').addEventListener('change',render);
+function step(d){const i=Number($('frame').value)+d;if(i>=0&&i<M.frames.length){$('frame').value=String(i);selected=null;render();}}
+$('prev').addEventListener('click',()=>step(-1));$('next').addEventListener('click',()=>step(1));render();
+</script></body></html>

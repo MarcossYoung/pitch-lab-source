@@ -1,0 +1,30 @@
+{
+ "match_id": "miami-v-houston-20250412",
+ "video": "data/HoustonSabercatsVSMiamiSharks/20250412_MiamiSharks_v_HoustonSabercats_Cam1_Wide.mp4",
+ "play_periods": [
+  [
+   400,
+   3195
+  ],
+  [
+   4085,
+   6845
+  ]
+ ],
+ "play_periods_source": "benchmark/detection_testset/manifest.json (videos.miami)",
+ "anchor_corpus": "benchmark/anchors/20250412-miami-sharks-v-houston-sabercats-cam1-wide.manual-anchors.json",
+ "reference_annotation": "benchmark/annotations/seg1_9m04-9m34.pitch-landmarks.holdout-remaining.json",
+ "pitch": "in-goal depths recorded in the anchor corpus (derived from dead-ball clicks; side B from 1 sample)",
+ "referee_rule": {
+  "id": "miami-v-houston-yellow-shirt",
+  "validated_for_this_match": true,
+  "note": "yellow-shirt colour rule, set for this match's referee on the 544-574 s clip; weak even here (the on-pitch referee is often missed and yellow touchline officials match)"
+ },
+ "seek_numbering": "verified-stable",
+ "seek_numbering_note": "all 10 anchors of the 544-574 s and 1456-1486 s clips match at offset 0 (docs/HINDU_CUBA_RUN.md); other times are placed by picture at calibration",
+ "weights": "output/finetune/e1-v8s-1280/best.pt",
+ "imgsz": 1280,
+ "sample_fps": 5.0,
+ "measured_seconds_per_30s": 251,
+ "measured_source": "output/detector_timing/clip-miami-544-e1/timing.json (no camera or positions)"
+}

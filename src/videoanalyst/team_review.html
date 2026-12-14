@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team review</title>
+<style>
+:root{--bg:#121815;--card:#1b231f;--ink:#e6ebe7;--muted:#9aa89f;--line:#2f3a34;--accent:#5fbf8d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,Segoe UI,sans-serif}
+main{max-width:1200px;margin:0 auto;padding:12px}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:7px 12px;border-radius:6px;cursor:pointer}
+button.on{background:var(--accent);color:#06130c;border-color:var(--accent)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0}
+.strip{display:flex;gap:6px;overflow-x:auto;padding:4px 0}
+.shot{flex:0 0 auto;text-align:center;font-size:11px;color:var(--muted)}
+.shot img{display:block;height:170px;width:auto;border-radius:4px}
+.ref .shot img{height:110px}
+.muted{color:var(--muted)}
+.big .shot img{height:230px}
+.hint{font-size:12px;color:var(--muted)}
+#context[hidden],#zoom[hidden]{display:none}
+.near{display:flex;gap:8px;flex-wrap:wrap}
+.near figure{margin:0;max-width:100%;overflow:auto}
+.near canvas{display:block;border-radius:4px;background:#000;cursor:pointer}
+figcaption{font-size:12px;color:var(--muted)}
+#wide{display:block;width:100%;aspect-ratio:16/9;background:#000;border-radius:4px;cursor:zoom-in}
+#frameError{color:#ff9b8a}
+#zoom{position:fixed;inset:0;overflow:auto;background:rgba(0,0,0,.93);cursor:zoom-out;z-index:10}
+#zoom canvas{display:block;margin:auto}
+</style>
+</head>
+<body>
+<main>
+  <div class="card ref"><b>Team 0 kit</b><div class="strip" id="r0"></div><b>Team 1 kit</b><div class="strip" id="r1"></div></div>
+  <div class="bar"><button id="prev">&larr; Prev</button><button id="next">Next &rarr;</button><span id="pos"></span><button id="export" style="margin-left:auto">Export verdicts JSON</button></div>
+  <div class="card big"><div id="head"></div><div class="strip" id="strip"></div>
+    <div class="bar" id="buttons"></div>
+    <div class="hint">Keys: 1 Team 0, 2 Team 1, 3 Referee, 4 Other (not a player), 5 Mixed (more than one person), 0 Skip; verdict then moves to the next track. Small text under a crop is the automatic label for that crop. Progress is saved in this browser.</div></div>
+  <div class="card" id="context" hidden>
+    <div><b>Surroundings at original size</b> <span class="muted">(not enlarged; the yellow frame is drawn around this segment's person. Click a view to show that moment below.)</span></div>
+    <div id="frameError"></div>
+    <div class="near" id="near"></div>
+    <div class="bar"><b>Whole frame</b><span id="moments"></span><span class="muted">Click the picture for full resolution; click again or press Esc to close.</span></div>
+    <canvas id="wide"></canvas>
+  </div>
+</main>
+<div id="zoom" hidden><canvas id="full"></canvas></div>
+<script>
+const DATA = __DATA__;
+const V = [["team0","1 Team 0"],["team1","2 Team 1"],["referee","3 Referee"],["other","4 Other"],["mixed","5 Mixed"],["skip","0 Skip"]];
+if(DATA.blind){
+  V[0][1] = "1 " + DATA.names[0]; V[1][1] = "2 " + DATA.names[1];
+  document.querySelector(".ref").style.display = "none";
+  V.splice(V.length - 1, 0, ["sub_team0", "6 Sub, " + DATA.names[0]], ["sub_team1", "7 Sub, " + DATA.names[1]]);
+  document.querySelector(".hint").textContent = `Keys: 1 ${DATA.names[0]}, 2 ${DATA.names[1]}, 3 Referee (any match official), 4 Other (not a player or official), 5 Mixed (box changes person), 6 Substitute in ${DATA.names[0]} kit, 7 Substitute in ${DATA.names[1]} kit (warming up or waiting, not playing), 0 Skip (cannot tell). Scroll the strip sideways to see every crop. No automatic guesses are shown. Progress is saved in this browser.`;
+}
+const KEY = "team-review:" + DATA.teams_file + ":" + DATA.tracks.length;
+const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
+let i = Math.max(0, DATA.tracks.findIndex(t => !(t.id in saved)));
+const strip = (el, crops) => { el.innerHTML = crops.map(c => `<div class="shot"><img src="${c.img}"><div>${c.t}s ${c.auto||""}</div></div>`).join(""); };
+strip(document.getElementById("r0"), DATA.reference["0"]); strip(document.getElementById("r1"), DATA.reference["1"]);
+// Context views: frame images are loaded from the clip folder and the highlight is drawn here.
+// The marker is the same for every person and stays outside the box, so it never covers them.
+const NEAR_W = 372, NEAR_H = 260, MARK = "#ffe600";
+const images = new Map();
+let moment = 0;
+function frameImage(f){
+  if(!images.has(f)){
+    const img = new Image();
+    img.ready = new Promise((ok, fail) => { img.onload = () => ok(img); img.onerror = () => fail(new Error(DATA.frames[f])); });
+    img.src = DATA.frames[f];
+    images.set(f, img);
+  }
+  return images.get(f);
+}
+// Sizes are in CSS pixels; the backing store follows the screen's pixel ratio so lines stay sharp.
+function sizeCanvas(cv, w, h){
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  cv.style.width = w + "px"; cv.style.height = h + "px";
+  const g = cv.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return g;
+}
+function outline(g, path){
+  g.strokeStyle = "#000"; g.lineWidth = 4; path(); g.stroke();
+  g.strokeStyle = MARK; g.lineWidth = 2; path(); g.stroke();
+}
+function mark(g, box, ox, oy, scale, pointer){
+  const gap = 5;
+  const x = (box[0]-ox)*scale - gap, y = (box[1]-oy)*scale - gap;
+  const w = (box[2]-box[0])*scale + 2*gap, h = (box[3]-box[1])*scale + 2*gap;
+  outline(g, () => { g.beginPath(); g.rect(x, y, w, h); });
+  if(!pointer) return;
+  const above = y > 30, cx = x + w/2, tip = above ? y - 4 : y + h + 4, d = above ? -1 : 1;
+  const arrow = () => { g.beginPath(); g.moveTo(cx, tip); g.lineTo(cx-10, tip+d*20); g.lineTo(cx+10, tip+d*20); g.closePath(); };
+  outline(g, arrow); g.fillStyle = MARK; arrow(); g.fill();
+}
+function drawNear(cv, img, box){
+  const w = Math.min(NEAR_W, img.naturalWidth), h = Math.min(NEAR_H, img.naturalHeight);
+  const clamp = (v, max) => Math.round(Math.max(0, Math.min(max, v)));
+  const ox = clamp((box[0]+box[2])/2 - w/2, img.naturalWidth - w);
+  const oy = clamp((box[1]+box[3])/2 - h/2, img.naturalHeight - h);
+  const g = sizeCanvas(cv, w, h);
+  g.imageSmoothingEnabled = false;
+  g.drawImage(img, ox, oy, w, h, 0, 0, w, h);
+  mark(g, box, ox, oy, 1, false);
+}
+function drawFrame(cv, img, box, width){
+  const scale = width / img.naturalWidth, height = img.naturalHeight * scale;
+  const g = sizeCanvas(cv, width, height);
+  g.imageSmoothingEnabled = scale !== 1;
+  g.drawImage(img, 0, 0, width, height);
+  mark(g, box, 0, 0, scale, true);
+}
+function frameError(e){
+  document.getElementById("frameError").textContent = `Could not load a frame image (${e.message}). Keep this page inside its clip folder, next to frames/.`;
+}
+function drawWide(){
+  const t = DATA.tracks[i], c = t.context[moment], cv = document.getElementById("wide");
+  document.querySelectorAll("#moments button").forEach((b, n) => b.classList.toggle("on", n === moment));
+  cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);  // never leave another segment's highlight on screen
+  frameImage(c.f).ready.then(img => {
+    if(DATA.tracks[i] !== t || t.context[moment] !== c) return;
+    cv.style.width = "100%";
+    drawFrame(cv, img, c.box, cv.clientWidth);
+    cv.style.width = "100%"; cv.style.height = "auto";
+  }).catch(frameError);
+}
+function showContext(t){
+  const card = document.getElementById("context");
+  document.getElementById("zoom").hidden = true;
+  card.hidden = !t.context;
+  if(!t.context) return;
+  document.getElementById("frameError").textContent = "";
+  moment = Math.floor((t.context.length - 1) / 2);
+  const names = t.context.length === 3 ? ["First","Middle","Last"] : t.context.length === 2 ? ["First","Last"] : ["Only"];
+  const near = document.getElementById("near");
+  near.innerHTML = t.context.map((c, n) => `<figure><figcaption>${names[n]} moment, ${c.t}s</figcaption><canvas></canvas></figure>`).join("");
+  near.querySelectorAll("canvas").forEach((cv, n) => {
+    const c = t.context[n];
+    sizeCanvas(cv, NEAR_W, NEAR_H);
+    cv.onclick = () => { moment = n; drawWide(); };
+    frameImage(c.f).ready.then(img => drawNear(cv, img, c.box)).catch(frameError);
+  });
+  const moments = document.getElementById("moments");
+  moments.innerHTML = t.context.map((c, n) => `<button>${names[n]} ${c.t}s</button>`).join(" ");
+  moments.querySelectorAll("button").forEach((b, n) => b.onclick = () => { moment = n; drawWide(); });
+  drawWide();
+  const next = DATA.tracks[i+1];
+  if(next && next.context) next.context.forEach(c => frameImage(c.f).ready.catch(() => {}));
+}
+document.getElementById("wide").onclick = () => {
+  const t = DATA.tracks[i], c = t.context[moment];
+  frameImage(c.f).ready.then(img => {
+    if(DATA.tracks[i] !== t) return;
+    drawFrame(document.getElementById("full"), img, c.box, img.naturalWidth);
+    document.getElementById("zoom").hidden = false;
+  }).catch(frameError);
+};
+document.getElementById("zoom").onclick = e => { e.currentTarget.hidden = true; };
+window.onresize = () => showContext(DATA.tracks[i]);
+function show(){
+  const t = DATA.tracks[i], done = Object.keys(saved).length;
+  document.getElementById("pos").textContent = `track ${i+1}/${DATA.tracks.length}  reviewed ${done}`;
+  const counts = Object.entries(t.counts || {}).map(([k,v])=>`${k} ${v}`).join(", ");
+  const auto = DATA.blind ? "" : ` Automatic: <b>${t.auto}</b> (${Math.round(t.agreement*100)}% agree; ${counts})`;
+  document.getElementById("head").innerHTML = `<b>${DATA.blind ? "Segment" : "Track"} ${t.id}</b> <span class="muted">${t.t0}-${t.t1}s, ${t.n} observations.${auto}</span>`;
+  strip(document.getElementById("strip"), t.crops);
+  showContext(t);
+  document.getElementById("buttons").innerHTML = V.map(([k,l])=>`<button data-k="${k}" class="${saved[t.id]===k?"on":""}">${l}</button>`).join("");
+  document.querySelectorAll("#buttons button").forEach(b => b.onclick = () => choose(b.dataset.k));
+}
+function choose(k){ saved[DATA.tracks[i].id] = k; localStorage.setItem(KEY, JSON.stringify(saved)); if(i < DATA.tracks.length-1) i++; show(); }
+function go(n){ if(n>=0 && n<DATA.tracks.length){ i=n; show(); } }
+document.getElementById("prev").onclick = () => go(i-1);
+document.getElementById("next").onclick = () => go(i+1);
+document.getElementById("export").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({teams_file:DATA.teams_file, verdicts:saved}, null, 1)], {type:"application/json"}));
+  a.download = "team_review.json"; a.click();
+};
+window.onkeydown = e => {
+  if(e.key==="Escape"){ document.getElementById("zoom").hidden = true; return; }
+  const m = {"1":"team0","2":"team1","3":"referee","4":"other","5":"mixed","0":"skip"};
+  if(DATA.blind){ m["6"] = "sub_team0"; m["7"] = "sub_team1"; }
+  if(m[e.key]) choose(m[e.key]); else if(e.key==="ArrowRight") go(i+1); else if(e.key==="ArrowLeft") go(i-1);
+};
+show();
+</script>
+</body>
+</html>

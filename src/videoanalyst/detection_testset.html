@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Detection test set labeler</title>
+<style>
+:root{--bg:#121815;--card:#1b231f;--ink:#e6ebe7;--muted:#9aa89f;--line:#2f3a34;--accent:#5fbf8d;--warn:#ffb703}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.4 system-ui,Segoe UI,sans-serif;display:flex;flex-direction:column;height:100vh;overflow:hidden}
+.bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--card)}
+button,select,input{font:inherit;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:4px 8px;border-radius:6px}
+button{cursor:pointer}
+button.on{background:var(--accent);color:#06130c;border-color:var(--accent)}
+button.primary{border-color:var(--accent);font-weight:600}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+.sep{width:1px;height:20px;background:var(--line);margin:0 4px}
+#main{flex:1;display:flex;min-height:0}
+#stage{flex:1;position:relative;overflow:hidden;min-width:0}
+#cv{position:absolute;left:0;top:0;cursor:crosshair;touch-action:none}
+#side{width:320px;border-left:1px solid var(--line);background:var(--card);overflow:auto;padding:10px 12px}
+#side.closed{display:none}
+#side h3{margin:12px 0 4px;font-size:13px}
+#side p,#side ul{margin:4px 0;color:var(--muted)}
+#side b{color:var(--ink)}
+#side ul{padding-left:18px}
+#done{border:1px solid var(--line);border-radius:8px;padding:8px}
+#status{font-weight:700}
+#status.ok{color:var(--accent)}
+.foot{display:flex;gap:16px;color:var(--muted);font-size:12px;padding:4px 10px;border-top:1px solid var(--line);white-space:nowrap;overflow:hidden}
+#msg{color:var(--warn)}
+#modal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:10}
+#modal.open{display:flex}
+#modal .box{background:var(--card);border:1px solid var(--accent);border-radius:10px;padding:16px 20px;width:min(520px,92vw)}
+#modal .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+#modal li{margin:6px 0}
+</style>
+</head>
+<body>
+<div class="bar">
+  <button id="prev" title="P / PageUp">&larr; Prev</button>
+  <select id="pick"></select>
+  <button id="next" title="N / PageDown">Next &rarr;</button>
+  <span id="status"></span>
+  <span class="sep"></span>
+  <span id="classes"></span>
+  <span class="sep"></span>
+  <button id="fit">Fit (F)</button><button id="one">1:1 (O)</button>
+  <button id="togS" class="on">Suggestions (H)</button><button id="togL" class="on">Names (L)</button>
+  <label title="Hides weaker suggestions. Bulk accept takes only the visible ones.">min conf <input id="conf" type="range" min="0.10" max="0.90" step="0.05" value="0.10" style="width:80px;vertical-align:middle"> <span id="confv">0.10</span></label>
+  <button id="bulk">Accept all visible (Shift+A)</button>
+  <button id="restore">Restore rejected</button>
+  <button id="undo">Undo (Ctrl+Z)</button>
+  <span class="sep"></span>
+  <label>Reviewer <input id="reviewer" size="8" autocomplete="off"></label>
+  <button id="export" class="primary">Export JSON</button>
+  <button id="importBtn">Import JSON</button><input id="importFile" type="file" accept=".json,application/json" hidden>
+  <button id="togI">Instructions (I)</button>
+</div>
+<div id="main">
+  <div id="stage"><canvas id="cv"></canvas></div>
+  <aside id="side">
+    <div id="done">
+      <div id="counts"></div>
+      <label style="display:block;margin:8px 0"><input type="checkbox" id="noball"> no ball visible in this frame</label>
+      <button id="complete" class="primary" style="width:100%">Frame complete&hellip;</button>
+    </div>
+    <h3>What to box</h3>
+    <p><b>Every</b> player, match official, substitute and visible ball, however small or blurred. These boxes are the answer key: anything you miss makes a correct detector look wrong.</p>
+    <ul>
+      <li><b>1 player</b>: playing now, in team kit. Includes the lineout thrower, players in in-goal, and a player on the ground.</li>
+      <li><b>2 referee</b>: any match official: referee, assistant referees / touch judges, reserve officials.</li>
+      <li><b>3 substitute</b>: team kit (also bib or training top over it) but not playing: warming up, waiting, replaced.</li>
+      <li><b>4 ball</b>: every rugby ball you can see, spare balls too. Do not guess a hidden ball.</li>
+    </ul>
+    <p>Box tightly around the <b>visible</b> part. In a ruck or scrum, give each person you can tell apart their own box; do not invent boxes for people you cannot see.</p>
+    <p>Coaches, medics, water carriers, photographers and ball kids are <b>no class</b>. On the pitch, leave them unboxed.</p>
+    <h3>5 Ignore region</h3>
+    <p>A rectangle where nothing is scored. Use it for <b>people outside the playing area who need not be boxed</b>: crowds, spectators, staff or camera groups behind the lines, and background pitches with their players. Use several rectangles to follow a crowd.</p>
+    <p><b>Never cover anyone on the pitch</b> (playing area and in-goals), or a referee, substitute or ball that you should box. Draw around them.</p>
+    <h3>Suggestions (dashed)</h3>
+    <p>From the current detector. They are <b>not labels</b> until you accept them. It misses people and gets classes wrong: look for what is <b>not</b> suggested, and check class and fit before accepting.</p>
+    <ul>
+      <li>Click a dashed box, or hover and press <b>A</b>: accept.</li>
+      <li>Hover and press <b>X</b>: reject. Shift+A: accept all visible. At 0.10 there are many weak and doubled boxes: raise <b>min conf</b> before accepting in bulk.</li>
+    </ul>
+    <h3>Mouse and keys</h3>
+    <ul>
+      <li>Wheel: zoom at the cursor. Right / middle drag, or Space + drag: move the view. F fit, O 1:1.</li>
+      <li>Drag: draw a box in the current class.</li>
+      <li>Click a solid box: select it (click again for the one underneath). Ignore regions: click their edge.</li>
+      <li>Selected: drag inside to move, drag a handle to resize, arrows nudge 1 px (Shift: 0.2 px), 1-4 change class, Delete or X remove, Esc deselect.</li>
+      <li>Nothing selected: arrows move the view. N / P next, previous. H and L hide suggestions or names to see small people.</li>
+    </ul>
+    <p>Progress is saved in this browser only. <b>Export often</b>; Import restores an exported file.</p>
+  </aside>
+</div>
+<div class="foot"><span id="pos"></span><span id="cursor"></span><span id="saved"></span><span id="msg"></span></div>
+<div id="modal"><div class="box"><div id="modalBody"></div><div class="actions"><button id="modalNo">Cancel</button><button id="modalYes" class="primary">OK</button></div></div></div>
+<script>
+"use strict";
+const DATA = __DATA__;
+const SCHEMA = "detection-testset-labels-v1";
+const COLORS = {player:"#35e0ff", referee:"#ffe14d", substitute:"#ff7ad9", ball:"#ff5a36", ignore:"#c9c9c9"};
+const KEYS = ["player","referee","substitute","ball","ignore"];
+const KEY = ["detection-testset", DATA.testset_id, DATA.manifest_sha256, DATA.suggestions_sha256].join(":");
+const $ = id => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d"), stage = $("stage");
+
+const blank = () => ({boxes:[], ignore:[], rejected:[], noBall:false, complete:false, completedAt:null});
+let store = {frames:{}, reviewer:"", idx:0, seq:0, changedSinceExport:false};
+try { const raw = localStorage.getItem(KEY); if (raw) store = Object.assign(store, JSON.parse(raw)); }
+catch (e) { setTimeout(()=>say("Saved progress could not be read: " + e.message), 0); }
+
+let idx = Math.min(store.idx || 0, DATA.frames.length - 1), cls = "player";
+let view = {s:1, x:0, y:0}, sel = null, hover = null, drag = null, space = false, mouse = null;
+let showS = true, showL = true, minConf = 0.10, undo = {}, img = new Image(), imgOk = false;
+
+const frame = () => DATA.frames[idx];
+const state = (f = frame()) => (store.frames[f.id] ||= blank());
+const round1 = v => Math.round(v * 10) / 10;
+const area = b => (b[2]-b[0]) * (b[3]-b[1]);
+const inside = (b, p, pad = 0) => p[0] >= b[0]-pad && p[0] <= b[2]+pad && p[1] >= b[1]-pad && p[1] <= b[3]+pad;
+const sameBox = (a, b) => a.every((v,i) => Math.abs(v - b[i]) <= 0.05);
+
+function say(text){ $("msg").textContent = text; }
+function persist(){
+  store.idx = idx;
+  try { localStorage.setItem(KEY, JSON.stringify(store)); $("saved").textContent = "saved " + new Date().toLocaleTimeString() + (store.changedSinceExport ? " (not yet exported)" : ""); }
+  catch (e) { $("saved").textContent = "NOT SAVED in this browser: export now"; say(e.message); }
+}
+/* Every label change goes through here: it records undo and withdraws "complete". */
+function edit(fn){
+  const st = state(), before = JSON.stringify(st);
+  fn(st);
+  if (JSON.stringify(st) === before) return;
+  (undo[frame().id] ||= []).push(before);
+  if (st.complete && JSON.parse(before).complete) { st.complete = false; st.completedAt = null; say("Frame changed: press Frame complete again when you have checked it."); }
+  store.changedSinceExport = true; persist(); refresh();
+}
+function doUndo(){
+  const stack = undo[frame().id];
+  if (!stack || !stack.length) { say("Nothing to undo in this frame."); return; }
+  store.frames[frame().id] = JSON.parse(stack.pop()); sel = null; store.changedSinceExport = true; persist(); refresh();
+}
+
+function pending(){
+  const st = state(), used = new Set(st.boxes.map(b => b.suggestion_id).filter(Boolean)), gone = new Set(st.rejected);
+  return frame().suggest.filter(s => !used.has(s.id) && !gone.has(s.id));
+}
+const visibleSuggestions = () => showS ? pending().filter(s => s.conf >= minConf - 1e-9) : [];
+
+function newId(){ store.seq += 1; return "b" + Date.now().toString(36) + "-" + store.seq; }
+function pushAccepted(st, s, how){
+  st.boxes.push({id:newId(), cls:s.cls, box:s.box.slice(), suggestion_id:s.id, accept_method:how});
+}
+function accept(s){ edit(st => pushAccepted(st, s, "single")); }
+function reject(s){ edit(st => st.rejected.push(s.id)); hover = null; draw(); }
+function bulkAccept(){
+  const list = visibleSuggestions();
+  if (!list.length) { say("No visible suggestions to accept."); return; }
+  ask(`<p><b>Accept all ${list.length} visible suggestions?</b></p><p>Then check each one: remove wrong boxes, fix classes (referees and substitutes especially) and loose fits.</p>`, "Accept all",
+      () => edit(st => list.forEach(s => pushAccepted(st, s, "bulk"))));
+}
+function removeSelected(){
+  if (!sel) return;
+  const {kind, id} = sel; sel = null;
+  edit(st => {
+    const key = kind === "ignore" ? "ignore" : "boxes", gone = st[key].find(b => b.id === id);
+    st[key] = st[key].filter(b => b.id !== id);
+    if (gone && gone.suggestion_id) st.rejected.push(gone.suggestion_id);   // deleting an accepted box rejects its suggestion
+  });
+  draw();
+}
+function selected(){
+  if (!sel) return null;
+  return state()[sel.kind === "ignore" ? "ignore" : "boxes"].find(b => b.id === sel.id) || null;
+}
+function addBox(kind, box){
+  edit(st => {
+    if (kind === "ignore") st.ignore.push({id:newId(), box});
+    else { st.boxes.push({id:newId(), cls:kind, box, suggestion_id:null, accept_method:null}); if (kind === "ball") st.noBall = false; }
+  });
+}
+function setClass(c){
+  const b = selected();
+  if (b && sel.kind === "box" && c !== "ignore") {
+    edit(st => { st.boxes.find(x => x.id === b.id).cls = c; if (c === "ball") st.noBall = false; });
+    say("Selected box is now " + c + ".");
+  } else { cls = c; sel = null; say(""); }
+  toolbar(); draw();
+}
+
+function normalise(b){
+  const f = frame();
+  const x1 = Math.max(0, Math.min(b[0], b[2])), x2 = Math.min(f.w, Math.max(b[0], b[2]));
+  const y1 = Math.max(0, Math.min(b[1], b[3])), y2 = Math.min(f.h, Math.max(b[1], b[3]));
+  return [round1(x1), round1(y1), round1(x2), round1(y2)];
+}
+const bigEnough = b => b[2]-b[0] >= DATA.min_box_px && b[3]-b[1] >= DATA.min_box_px;
+
+/* ---------- view ---------- */
+const size = () => [stage.clientWidth, stage.clientHeight];
+const toImage = p => [(p[0]-view.x)/view.s, (p[1]-view.y)/view.s];
+const toScreen = p => [p[0]*view.s+view.x, p[1]*view.s+view.y];
+const fitScale = () => { const [w,h] = size(), f = frame(); return Math.min(w/f.w, h/f.h); };
+function fit(){ const [w,h] = size(), f = frame(); view.s = fitScale(); view.x = (w-f.w*view.s)/2; view.y = (h-f.h*view.s)/2; draw(); }
+function zoomAt(p, s){
+  s = Math.max(fitScale()*0.5, Math.min(32, s));
+  const q = toImage(p); view.s = s; view.x = p[0]-q[0]*s; view.y = p[1]-q[1]*s; draw();
+}
+function oneToOne(){ const [w,h] = size(); zoomAt(mouse || [w/2,h/2], 1/(window.devicePixelRatio || 1)); }
+function resize(){
+  const [w,h] = size(), d = window.devicePixelRatio || 1;
+  cv.width = Math.round(w*d); cv.height = Math.round(h*d); cv.style.width = w+"px"; cv.style.height = h+"px"; draw();
+}
+
+const HANDLES = ["nw","n","ne","e","se","s","sw","w"];
+function handlePoints(b){
+  const [x1,y1,x2,y2] = b, mx = (x1+x2)/2, my = (y1+y2)/2;
+  return [[x1,y1],[mx,y1],[x2,y1],[x2,my],[x2,y2],[mx,y2],[x1,y2],[x1,my]];
+}
+function handleAt(screen){
+  const b = selected(); if (!b) return null;
+  let best = null, d = 7;
+  handlePoints(b.box).forEach((p,i) => { const q = toScreen(p), e = Math.hypot(q[0]-screen[0], q[1]-screen[1]); if (e < d) { d = e; best = HANDLES[i]; } });
+  return best;
+}
+/* What a click would act on: boxes and visible suggestions under the point (smallest first), else an ignore-region edge. */
+function hits(screen){
+  const p = toImage(screen), pad = 3/view.s, st = state();
+  const out = st.boxes.filter(b => inside(b.box,p,pad)).map(b => ({kind:"box", id:b.id, box:b.box}))
+    .concat(visibleSuggestions().filter(s => inside(s.box,p,pad)).map(s => ({kind:"suggestion", id:s.id, box:s.box, s})));
+  out.sort((a,b) => area(a.box) - area(b.box));
+  if (!out.length) st.ignore.forEach(r => {
+    const e = 6/view.s, [x1,y1,x2,y2] = r.box;
+    if (inside(r.box,p,e) && !(p[0] > x1+e && p[0] < x2-e && p[1] > y1+e && p[1] < y2-e)) out.push({kind:"ignore", id:r.id, box:r.box});
+  });
+  return out;
+}
+function click(screen){
+  const list = hits(screen);
+  if (!list.length) { sel = null; return; }
+  const at = sel ? list.findIndex(h => h.kind === sel.kind && h.id === sel.id) : -1;
+  const h = list[(at + 1) % list.length];
+  if (h.kind === "suggestion") { sel = null; accept(h.s); hover = null; }
+  else sel = {kind:h.kind, id:h.id};
+}
+
+function rect(b){ const a = toScreen([b[0],b[1]]), c = toScreen([b[2],b[3]]); ctx.strokeRect(a[0],a[1],c[0]-a[0],c[1]-a[1]); return [a[0],a[1],c[0]-a[0],c[1]-a[1]]; }
+function outline(b, color, width, dash){
+  ctx.setLineDash([]); ctx.strokeStyle = "#000a"; ctx.lineWidth = width+1.5; if (!dash) rect(b);
+  ctx.setLineDash(dash || []); ctx.strokeStyle = color; ctx.lineWidth = width; return rect(b);
+}
+function tag(text, b, color){
+  const a = toScreen([b[0],b[1]]); ctx.setLineDash([]); ctx.font = "11px system-ui"; const w = ctx.measureText(text).width + 6;
+  ctx.fillStyle = "#000b"; ctx.fillRect(a[0], a[1]-14, w, 13); ctx.fillStyle = color; ctx.fillText(text, a[0]+3, a[1]-4);
+}
+function draw(){
+  const d = window.devicePixelRatio || 1;
+  ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,cv.width,cv.height); ctx.setTransform(d,0,0,d,0,0);
+  if (!imgOk) return;
+  const f = frame(), st = state();
+  ctx.imageSmoothingEnabled = view.s*d < 0.999;   // nearest neighbour whenever magnified
+  ctx.drawImage(img, view.x, view.y, f.w*view.s, f.h*view.s);
+  st.ignore.forEach(r => {
+    const on = sel && sel.kind === "ignore" && sel.id === r.id;
+    const q = outline(r.box, on ? "#fff" : COLORS.ignore, on ? 2 : 1, [2,3]);
+    ctx.fillStyle = on ? "#ffffff33" : "#9996"; ctx.fillRect(...q); if (showL) tag("ignore", r.box, COLORS.ignore);
+  });
+  visibleSuggestions().forEach(s => {
+    const on = hover && hover.kind === "suggestion" && hover.id === s.id;
+    outline(s.box, COLORS[s.cls], on ? 2.5 : 1, [5,4]);
+    if (on) { ctx.fillStyle = "#ffffff26"; ctx.fillRect(...rect(s.box)); }
+    if (on || (showL && view.s > fitScale()*1.8)) tag(`? ${s.cls} ${s.conf.toFixed(2)}`, s.box, COLORS[s.cls]);
+  });
+  st.boxes.forEach(b => {
+    const on = sel && sel.kind === "box" && sel.id === b.id, hv = hover && hover.kind === "box" && hover.id === b.id;
+    outline(b.box, COLORS[b.cls], on || hv ? 2.5 : 1.5);
+    if (on || hv || (showL && view.s > fitScale()*1.8)) tag(b.cls, b.box, COLORS[b.cls]);   // names would hide small people at fit
+  });
+  const b = selected();
+  if (b) handlePoints(b.box).forEach(p => { const q = toScreen(p); ctx.setLineDash([]); ctx.fillStyle = "#fff"; ctx.strokeStyle = "#000"; ctx.lineWidth = 1; ctx.fillRect(q[0]-3,q[1]-3,6,6); ctx.strokeRect(q[0]-3,q[1]-3,6,6); });
+  if (drag && drag.mode === "draw" && drag.moved) outline(drag.box, COLORS[cls], 1.5, [3,2]);
+  $("pos").textContent = `${f.id}  video ${f.t.toFixed(1)} s  ${f.w}x${f.h}  zoom ${(view.s*d*100).toFixed(0)}%`;
+}
+
+function toolbar(){
+  const el = $("classes"); el.innerHTML = "";
+  KEYS.forEach((c,i) => { const b = document.createElement("button"); b.className = c === cls ? "on" : ""; b.dataset.cls = c;
+    b.innerHTML = `<span class="sw" style="background:${COLORS[c]}"></span>${i+1} ${c === "ignore" ? "ignore region" : c}`; b.onclick = () => { setClass(c); b.blur(); }; el.appendChild(b); });
+}
+function refresh(){
+  const st = state(), doneCount = DATA.frames.filter(f => store.frames[f.id] && store.frames[f.id].complete).length;
+  const pick = $("pick");
+  pick.innerHTML = DATA.frames.map((f,i) => `<option value="${i}">${store.frames[f.id] && store.frames[f.id].complete ? "✓" : "•"} ${i+1}/${DATA.frames.length} ${f.id}</option>`).join("");
+  pick.value = idx;
+  const s = $("status"); s.textContent = `${st.complete ? "COMPLETE" : "not complete"} (${doneCount}/${DATA.frames.length} done)`; s.className = st.complete ? "ok" : "";
+  const n = c => st.boxes.filter(b => b.cls === c).length;
+  $("counts").innerHTML = `<b>This frame:</b> ${n("player")} player, ${n("referee")} referee, ${n("substitute")} substitute, ${n("ball")} ball, ${st.ignore.length} ignore<br>${pending().length} suggestions open, ${st.rejected.length} rejected`;
+  $("noball").checked = st.noBall;
+  draw();
+}
+
+function go(n){
+  if (n < 0 || n >= DATA.frames.length) return;
+  idx = n; sel = null; hover = null; drag = null; imgOk = false; say("");
+  img = new Image(); const mine = img;
+  img.onload = () => { if (mine !== img) return;
+    if (img.naturalWidth !== frame().w || img.naturalHeight !== frame().h) { say("IMAGE SIZE DIFFERS from the manifest; do not label this frame."); return; }
+    imgOk = true; fit(); };
+  img.onerror = () => { if (mine === img) say("Image not found: " + frame().src); };
+  img.src = frame().src; persist(); refresh();
+}
+
+/* ---------- dialogs and completion ---------- */
+let onYes = null;
+function ask(html, yes, fn){
+  $("modalBody").innerHTML = html; $("modalYes").textContent = yes || "OK"; $("modalYes").hidden = !fn; $("modalNo").textContent = fn ? "Cancel" : "Close";
+  onYes = fn; $("modal").classList.add("open"); document.activeElement && document.activeElement.blur();
+}
+function closeModal(run){ const fn = onYes; onYes = null; $("modal").classList.remove("open"); if (run && fn) fn(); }
+const coveredShare = (b, r) => Math.max(0, Math.min(b[2],r[2])-Math.max(b[0],r[0])) * Math.max(0, Math.min(b[3],r[3])-Math.max(b[1],r[1])) / area(b);
+function completionProblem(){
+  const st = state(), balls = st.boxes.filter(b => b.cls === "ball").length;
+  if (!imgOk) return "The image is not shown.";
+  if (!balls && !st.noBall) return "Box the ball, or tick “no ball visible”.";
+  if (balls && st.noBall) return "A ball is boxed and “no ball visible” is ticked. Fix one.";
+  return null;
+}
+function askComplete(){
+  const problem = completionProblem();
+  if (problem) { ask(`<p><b>Not complete yet.</b></p><p>${problem}</p>`, "", null); return; }
+  const st = state(), open = pending().length;
+  const covered = st.boxes.filter(b => b.cls !== "ball" && st.ignore.some(r => coveredShare(b.box, r.box) > 0.5)).length;
+  ask(`<p><b>Is the whole frame checked?</b></p><ul>
+    <li>Zoomed over <b>all</b> of it for missed people: far touchline, behind the posts, in-goals, inside rucks and scrums, image edges, the benches and warm-up areas.</li>
+    <li>Ball: ${st.noBall ? "<b>no ball visible</b> (look once more near hands, feet and in the air)" : "<b>boxed</b>"}.</li>
+    <li>Referees and substitutes have the right class, not <i>player</i>.</li>
+    <li>Ignore regions cover no one on the pitch.</li></ul>
+    ${open ? `<p>${open} dashed suggestions were neither accepted nor rejected. They will <b>not</b> be exported.</p>` : ""}
+    ${covered ? `<p style="color:var(--warn)">${covered} labelled person(s) are mostly inside an ignore region. Check the region.</p>` : ""}`,
+    "Yes, frame complete", () => { const s = state(); s.complete = true; s.completedAt = new Date().toISOString(); store.changedSinceExport = true; persist(); refresh(); say("Frame marked complete."); });
+}
+
+/* ---------- export / import ---------- */
+function exportData(){
+  return {schema:SCHEMA, testset_id:DATA.testset_id, manifest_sha256:DATA.manifest_sha256, suggestions_sha256:DATA.suggestions_sha256,
+    reviewer:(store.reviewer || "").trim(), exported_at:new Date().toISOString(),
+    frames:DATA.frames.map(f => {
+      const st = store.frames[f.id] || blank(), byId = new Map(f.suggest.map(s => [s.id, s]));
+      const balls = st.boxes.some(b => b.cls === "ball");
+      return {id:f.id, image_sha256:f.sha256, width:f.w, height:f.h, complete:!!st.complete, completed_at:st.completedAt,
+        ball_status: balls ? "boxed" : (st.noBall ? "no_ball_visible" : null),
+        boxes: st.boxes.map(b => { const s = b.suggestion_id ? byId.get(b.suggestion_id) : null;
+          return {cls:b.cls, box:b.box.slice(), origin: !s ? "drawn" : (s.cls === b.cls && sameBox(s.box, b.box) ? "suggestion_accepted" : "suggestion_edited"),
+                  suggestion_id: s ? s.id : null, accept_method: s ? b.accept_method : null}; }),
+        ignore_regions: st.ignore.map(r => ({box:r.box.slice()})),
+        rejected_suggestion_ids: st.rejected.slice()};
+    })};
+}
+function download(){
+  if (!(store.reviewer || "").trim()) { say("Enter your name or initials in Reviewer first."); $("reviewer").focus(); return; }
+  const data = exportData(), done = data.frames.filter(f => f.complete).length;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], {type:"application/json"}));
+  a.download = `${DATA.testset_id}-labels-${done}of${data.frames.length}-${data.exported_at.slice(0,16).replace(/[:T]/g,"")}.json`;
+  a.click(); store.changedSinceExport = false; persist(); say(`Exported ${done}/${data.frames.length} complete frames to ${a.download}.`);
+}
+/* Returns the new frame states, or throws. Nothing is changed here. */
+function parseImport(obj){
+  if (!obj || obj.schema !== SCHEMA) throw new Error("not a detection test set labels file");
+  if (obj.testset_id !== DATA.testset_id || obj.manifest_sha256 !== DATA.manifest_sha256) throw new Error("this file belongs to a different test set or manifest");
+  if (obj.suggestions_sha256 !== DATA.suggestions_sha256) throw new Error("this file was made with different suggestions");
+  const known = new Map(DATA.frames.map(f => [f.id, f])), out = {};
+  const good = (b, f) => Array.isArray(b) && b.length === 4 && b.every(Number.isFinite) && b[0] >= 0 && b[1] >= 0 && b[2] <= f.w && b[3] <= f.h && b[2] > b[0] && b[3] > b[1];
+  for (const fr of obj.frames) {
+    const f = known.get(fr.id);
+    if (!f || fr.image_sha256 !== f.sha256) throw new Error("unknown frame or different image: " + fr.id);
+    const st = blank(), ids = new Set(f.suggest.map(s => s.id));
+    for (const b of fr.boxes) {
+      if (!KEYS.slice(0,4).includes(b.cls) || !good(b.box, f) || (b.suggestion_id && !ids.has(b.suggestion_id))) throw new Error("bad box in " + fr.id);
+      st.boxes.push({id:newId(), cls:b.cls, box:b.box.slice(), suggestion_id:b.suggestion_id || null, accept_method:b.suggestion_id ? b.accept_method : null});
+    }
+    for (const r of fr.ignore_regions) { if (!good(r.box, f)) throw new Error("bad ignore region in " + fr.id); st.ignore.push({id:newId(), box:r.box.slice()}); }
+    st.rejected = (fr.rejected_suggestion_ids || []).filter(i => ids.has(i));
+    st.noBall = fr.ball_status === "no_ball_visible"; st.complete = !!fr.complete; st.completedAt = fr.completed_at || null;
+    out[fr.id] = st;
+  }
+  return {frames:out, reviewer:obj.reviewer || ""};
+}
+function applyImport(parsed){
+  Object.assign(store.frames, parsed.frames); if (parsed.reviewer) store.reviewer = parsed.reviewer;
+  $("reviewer").value = store.reviewer; undo = {}; sel = null; store.changedSinceExport = false; persist(); refresh();
+  say(`Imported ${Object.keys(parsed.frames).length} frames.`);
+}
+function importText(text){
+  let parsed;
+  try { parsed = parseImport(JSON.parse(text)); } catch (e) { ask(`<p><b>Import refused.</b></p><p id="why"></p>`, "", null); $("why").textContent = e.message; return; }
+  const local = Object.values(store.frames).some(s => s.boxes.length || s.ignore.length || s.rejected.length || s.complete || s.noBall);
+  if (local) ask("<p><b>Replace the progress saved in this browser with the imported file?</b></p><p>Export first if you are not sure.</p>", "Replace", () => applyImport(parsed));
+  else applyImport(parsed);
+}
+
+/* ---------- input ---------- */
+const where = e => { const r = cv.getBoundingClientRect(); return [e.clientX-r.left, e.clientY-r.top]; };
+cv.addEventListener("contextmenu", e => e.preventDefault());
+cv.addEventListener("wheel", e => { e.preventDefault(); zoomAt(where(e), view.s * Math.pow(1.0018, -e.deltaY)); }, {passive:false});
+cv.addEventListener("mousedown", e => {
+  e.preventDefault(); document.activeElement && document.activeElement.blur();
+  if (!imgOk) return;
+  const p = where(e);
+  if (e.button === 1 || e.button === 2 || space) { drag = {mode:"pan", start:p, view:{...view}}; return; }
+  if (e.button !== 0) return;
+  const handle = handleAt(p), b = selected();
+  if (handle) drag = {mode:"resize", handle, start:p, orig:b.box.slice()};
+  else if (b && sel.kind === "box" && inside(b.box, toImage(p))) drag = {mode:"maybe-move", start:p, orig:b.box.slice()};
+  else if (b && sel.kind === "ignore" && hits(p).some(h => h.kind === "ignore" && h.id === b.id)) drag = {mode:"maybe-move", start:p, orig:b.box.slice()};
+  else drag = {mode:"draw", start:p, box:null};
+  drag.moved = false;
+});
+window.addEventListener("mousemove", e => {
+  const p = where(e); mouse = p;
+  if (!imgOk) return;
+  const q = toImage(p), f = frame();
+  $("cursor").textContent = (q[0] >= 0 && q[1] >= 0 && q[0] <= f.w && q[1] <= f.h) ? `x ${q[0].toFixed(0)}  y ${q[1].toFixed(0)}` : "";
+  if (!drag) { const h = e.target === cv ? hits(p)[0] : null; hover = h ? {kind:h.kind, id:h.id} : null; draw(); return; }
+  if (drag.mode === "pan") { view.x = drag.view.x + p[0]-drag.start[0]; view.y = drag.view.y + p[1]-drag.start[1]; draw(); return; }
+  if (!drag.moved && Math.hypot(p[0]-drag.start[0], p[1]-drag.start[1]) < 4 && drag.mode !== "resize") return;
+  if (!drag.moved) { drag.moved = true; drag.before = JSON.stringify(state()); }
+  const a = toImage(drag.start);
+  if (drag.mode === "draw") drag.box = normalise([a[0],a[1],q[0],q[1]]);
+  else {
+    const dx = q[0]-a[0], dy = q[1]-a[1]; let n = drag.orig.slice();
+    if (drag.mode === "resize") {
+      if (drag.handle.includes("w")) n[0] += dx;  if (drag.handle.includes("e")) n[2] += dx;
+      if (drag.handle.includes("n")) n[1] += dy;  if (drag.handle.includes("s")) n[3] += dy;
+      n = normalise(n);
+    } else n = shifted(n, dx, dy);
+    if (bigEnough(n)) selected().box = n;
+  }
+  draw();
+});
+function shifted(b, dx, dy){
+  const f = frame();
+  dx = Math.max(-b[0], Math.min(f.w-b[2], dx)); dy = Math.max(-b[1], Math.min(f.h-b[3], dy));
+  return [round1(b[0]+dx), round1(b[1]+dy), round1(b[2]+dx), round1(b[3]+dy)];
+}
+window.addEventListener("mouseup", e => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (d.mode === "pan") return;
+  if (!d.moved) { if (e.button === 0) click(d.start); draw(); return; }
+  if (d.mode === "draw") {
+    if (bigEnough(d.box)) { sel = null; addBox(cls, d.box); }
+    else say(`Box too small (under ${DATA.min_box_px} image px). Zoom in and drag again.`);
+  } else {
+    // The box was changed live; replay it through edit() so undo and "complete" are handled in one place.
+    const now = JSON.stringify(state());
+    if (now !== d.before) { store.frames[frame().id] = JSON.parse(d.before); edit(st => Object.assign(st, JSON.parse(now))); }
+  }
+  draw();
+});
+window.addEventListener("keydown", e => {
+  if ($("modal").classList.contains("open")) { if (e.key === "Escape") closeModal(false); return; }
+  if (["INPUT","SELECT"].includes(e.target.tagName) && e.target.type !== "checkbox" && e.target.type !== "range") { if (e.key === "Escape" || e.key === "Enter") e.target.blur(); return; }
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); doUndo(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === "Space") { e.preventDefault(); space = true; cv.style.cursor = "grab"; return; }
+  const target = hover && hover.kind === "suggestion" ? visibleSuggestions().find(s => s.id === hover.id) : null;
+  if (/^[1-5]$/.test(e.key)) setClass(KEYS[+e.key-1]);
+  else if (k === "escape") { sel = null; draw(); }
+  else if (k === "delete" || k === "backspace") { e.preventDefault(); if (sel) removeSelected(); else if (target) reject(target); }
+  else if (k === "x") { if (target) reject(target); else removeSelected(); }
+  else if (k === "a" && e.shiftKey) bulkAccept();
+  else if (k === "a") { if (target) { accept(target); hover = null; draw(); } else say("Hover over a dashed suggestion, then press A."); }
+  else if (k === "f") fit();
+  else if (k === "o") oneToOne();
+  else if (k === "h") toggleS();
+  else if (k === "l") toggleL();
+  else if (k === "i") toggleI();
+  else if (k === "n" || k === "pagedown") { e.preventDefault(); go(idx+1); }
+  else if (k === "p" || k === "pageup") { e.preventDefault(); go(idx-1); }
+  else if (k.startsWith("arrow")) {
+    e.preventDefault();
+    const dir = {arrowleft:[-1,0], arrowright:[1,0], arrowup:[0,-1], arrowdown:[0,1]}[k], b = selected();
+    if (b) { const step = e.shiftKey ? 0.2 : 1, key = sel.kind === "ignore" ? "ignore" : "boxes", id = b.id;
+      edit(st => { const t = st[key].find(x => x.id === id); t.box = shifted(t.box, dir[0]*step, dir[1]*step); }); }
+    else { view.x -= dir[0]*80; view.y -= dir[1]*80; draw(); }
+  }
+});
+window.addEventListener("keyup", e => { if (e.code === "Space") { e.preventDefault(); space = false; cv.style.cursor = "crosshair"; } });
+window.addEventListener("blur", () => { space = false; });
+function toggleS(){ showS = !showS; hover = null; $("togS").classList.toggle("on", showS); draw(); }
+function toggleL(){ showL = !showL; $("togL").classList.toggle("on", showL); draw(); }
+function toggleI(){ $("side").classList.toggle("closed"); resize(); }
+
+const button = (id, fn) => $(id).addEventListener("click", () => { $(id).blur(); fn(); });
+button("prev", () => go(idx-1)); button("next", () => go(idx+1)); button("fit", fit); button("one", oneToOne);
+button("togS", toggleS); button("togL", toggleL); button("togI", toggleI); button("bulk", bulkAccept); button("undo", doUndo);
+button("restore", () => edit(st => { st.rejected = []; }));
+button("complete", askComplete); button("export", download); button("importBtn", () => $("importFile").click());
+button("modalYes", () => closeModal(true)); button("modalNo", () => closeModal(false));
+$("pick").addEventListener("change", e => { e.target.blur(); go(+e.target.value); });
+$("noball").addEventListener("change", e => {
+  const on = e.target.checked; e.target.blur();
+  if (on && state().boxes.some(b => b.cls === "ball")) { e.target.checked = false; say("A ball box exists in this frame. Delete it first."); return; }
+  edit(st => { st.noBall = on; });
+});
+$("conf").addEventListener("input", e => { minConf = +e.target.value; $("confv").textContent = minConf.toFixed(2); draw(); });
+$("conf").addEventListener("change", e => e.target.blur());
+$("reviewer").value = store.reviewer || "";
+$("reviewer").addEventListener("input", e => { store.reviewer = e.target.value; persist(); });
+$("importFile").addEventListener("change", e => { const file = e.target.files[0]; e.target.value = ""; if (file) file.text().then(importText); });
+new ResizeObserver(() => { const first = !cv.width || cv.width === 300; resize(); if (first && imgOk) fit(); }).observe(stage);
+
+toolbar(); resize(); go(idx);
+</script>
+</body>
+</html>

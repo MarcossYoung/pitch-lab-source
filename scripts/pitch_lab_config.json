@@ -1,0 +1,20 @@
+{
+  "_note": "Values for build_pitch_lab_page.py. Every default below is an obviously fake placeholder: the owner (and a lawyer, for the consent text) must replace them before the page is shared.",
+  "send_to": "pitchlab-placeholder@example.org",
+  "contact": "pitchlab-placeholder@example.org",
+  "org_name": "[ORG NAME - placeholder]",
+  "project_name": "[PROJECT NAME - placeholder]",
+  "country": "[COUNTRY - placeholder]",
+  "consent_version": "v0.2-draft",
+  "consent_date": "2026-12-14",
+  "consent_draft_notice": "DRAFT FOR THE OWNER AND A LAWYER TO REVIEW, NOT LEGAL ADVICE. Placeholders in [BRACKETS] are not filled in yet.",
+  "use_extra": "[OWNER: confirm whether frames may also be used for research publications or a public dataset. If not: We will not publish your frames or share them outside the project team.]",
+  "team": "[NUMBER / ROLES - placeholder]",
+  "storage_place": "[WHERE STORED - placeholder, e.g. our own computers and a private cloud folder]",
+  "publish_safeguard": "[blur faces / use only frames without recognisable children: OWNER/LAWYER TO DECIDE]",
+  "retention": "[UNTIL YOU ASK US TO DELETE IT / UNTIL THE PROJECT ENDS / N YEARS - placeholder]",
+  "delete_days": "[30]",
+  "rights_text": "[LAWYER: applicable data protection law, the legal basis, the right to access and correct, the right to complain to a regulator, and any cross-border transfer statement.]",
+  "source_url": "https://github.com/MarcossYoung/pitch-lab-source",
+  "grounds_line": "[OWNER: keep this true or remove it] our model has learned from only 2 grounds so far."
+}

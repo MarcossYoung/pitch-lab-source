@@ -1,0 +1,101 @@
+/* Pitch Lab, layered on the owner labeler's style.css (inlined first). One window: the page never scrolls; only the
+   card bodies, the side column, the point list and dialogs scroll inside themselves. */
+body.pl{height:100vh;height:100dvh}
+#topBar{flex:0 0 46px;height:46px;display:flex;gap:16px;align-items:center;padding:0 14px;background:#142031;border-bottom:1px solid var(--line);overflow:hidden}
+#topBar .brand{letter-spacing:.08em}
+#steps{display:flex;gap:14px;list-style:none;margin:0;padding:0;font-size:15px;color:var(--muted);white-space:nowrap}
+#steps li.done::after{content:" \2713";color:#9ff0b0}
+#steps li.current{color:#fff;font-weight:700;text-decoration:underline;text-underline-offset:4px}
+.grow{flex:1 1 0;min-width:0}
+#screens{flex:1 1 0;min-height:0;position:relative;overflow:hidden}
+.screen{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden}
+.screen>.body{flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain;padding:14px 18px;display:flex;justify-content:center;align-items:flex-start}
+.card.text{max-width:760px;width:100%}
+.card.wide{max-width:1180px;width:100%}
+.card h1{font-size:22px;margin:0 0 10px}
+footer.bar{flex:0 0 54px;height:54px;display:flex;gap:10px 14px;align-items:center;padding:0 14px;background:#142031;border-top:1px solid var(--line);overflow:hidden;white-space:nowrap}
+footer.bar .muted{overflow:hidden;text-overflow:ellipsis}
+.tight{margin:4px 0 8px;padding-left:24px}
+.illus{display:flex;align-items:center;gap:12px;margin:4px 0 10px}.illus canvas{width:240px;height:135px;border:1px solid var(--line);border-radius:4px;background:#000}
+.checks label,.block{display:flex;gap:8px;align-items:flex-start;margin:6px 0}
+.checks input,.block input{width:18px;height:18px;flex:0 0 auto;margin-top:3px}
+#consentText{background:#101a27;border:1px solid #2c4057;border-radius:6px;padding:8px 12px;margin:6px 0}
+#consentText h2{font-size:17px}
+.draft{color:#ffd37a;font-weight:600}
+details>summary{cursor:pointer;color:var(--accent);margin:6px 0}
+#drop{border:2px dashed var(--line);border-radius:8px;padding:18px;text-align:center;margin:8px 0}
+#drop.over{border-color:var(--accent);background:#14283c}
+#vidInfo{display:flex;gap:12px;align-items:center;flex-wrap:wrap}#vidPreview{width:192px;height:108px;background:#000;border:1px solid var(--line)}
+#vidMsg .error,#pickMsg .error,#exportMsg .error{color:#ffb3b3}
+#vidMsg button,#pickMsg button{margin:6px 8px 0 0}
+progress{width:100%;height:14px}
+#thumbs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:8px 0}
+#thumbs .thumb{position:relative;aspect-ratio:16/9;background:#0b121b;border:1px solid #2c4057;border-radius:4px;overflow:hidden;padding:0}
+#thumbs .thumb img,#thumbs .thumb canvas{width:100%;height:100%;object-fit:cover;display:block}
+#thumbs .thumb span{position:absolute;left:3px;bottom:2px;font-size:13px;background:rgba(0,0,0,.7);padding:0 4px;border-radius:3px}
+/* label screen: reuse the owner's ids (style.css) inside a flex screen instead of the owner's fixed #workspace */
+#scrLabel #statusBar{height:40px;flex:0 0 40px}
+#scrLabel #stage{flex:1 1 0}
+#checkBox{height:64px}
+#checkMessage.warn::before{content:"\26A0  "}
+#checkMessage.good{color:#9ff0b0}
+#swapRow{margin:2px 0}
+.mapHead,.mapFoot{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted);margin:2px 0}
+.toggle button{padding:1px 8px;font-size:13px}.toggle button[aria-pressed=true]{background:#1d4262;border-color:#33d6ff}
+.linkish{background:none;border:0;color:var(--accent);text-decoration:underline;padding:0;font-size:13px}
+#diagram .cell.dim{opacity:.3}
+#pointsScroll td.word{white-space:nowrap;font-size:13px}
+#pointsScroll td.word.spot{color:#9ff0b0}
+#pointsScroll tr.worst td.word{color:#ffb3b3;font-weight:700}
+#afterCard,#skipBox,#coach{position:absolute;z-index:6;left:50%;transform:translateX(-50%);width:min(620px,92%);background:#172233;border:2px solid var(--accent);border-radius:8px;padding:10px 14px;box-shadow:0 6px 24px rgba(0,0,0,.6)}
+#afterCard{bottom:12px}#skipBox{bottom:12px}#coach{top:12px;border-color:#ffe14d}
+#afterCard p,#skipBox p,#coach p{margin:0 0 6px}
+#afterCard .actions,#skipBox .actions,#coach .actions{display:flex;gap:10px;align-items:center;justify-content:flex-end}
+#skipReasons{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+#skipOther{width:100%;margin:4px 0}
+#practiceBadge{background:#3b2a52;border-color:#b08cf0}
+/* results */
+#resHead{flex:0 0 44px;display:flex;align-items:center;gap:12px;padding:0 14px;border-bottom:1px solid #2c4057}
+#resStage{flex:1 1 0;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(340px,28vw,460px);overflow:hidden}
+#resImageWrap{min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;padding:8px;background:#000}
+#resImage{max-width:100%;max-height:100%}
+#resSide{overflow:auto;overscroll-behavior:contain;padding:8px 12px;border-left:1px solid #2c4057;font-size:15px}
+#resSide h2{font-size:16px}
+#resThumbs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#resThumbs button{position:relative;padding:0;aspect-ratio:16/9;overflow:hidden;background:#0b121b}
+#resThumbs button[aria-selected=true]{outline:3px solid #33d6ff;outline-offset:-3px}
+#resThumbs img{width:100%;height:100%;object-fit:cover;display:block}
+#resThumbs span{position:absolute;left:2px;bottom:2px;font-size:12px;background:rgba(0,0,0,.75);padding:0 4px;border-radius:3px}
+.chip{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}.chip.a{background:#ffd23f}.chip.b{background:#ff6b9d}.chip.ref{background:#7ee081}
+.teamRow{display:flex;gap:6px;align-items:center;margin:4px 0}.teamRow input[type=text]{flex:1 1 0;min-width:0}
+.teamRow input[type=color]{width:38px;height:30px;padding:1px;background:none;border:1px solid var(--line)}.teamRow input[type=color].unset{opacity:.35}
+.mapTop{display:flex;justify-content:space-between;align-items:center}.mapTop button{font-size:13px;padding:1px 8px}
+#findMsg{font-size:14px}#findMsg.error{color:#ffb3b3}
+#resHead strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#markTools{display:flex;align-items:center;gap:6px;white-space:nowrap}#markTools .muted{font-size:13px}
+#resImage.marking{cursor:crosshair}
+#resMap{width:100%;height:auto;display:block;border-radius:4px}
+#mapBox h2{margin:0 0 6px}#mapBox p{margin:5px 0}
+#mapStats p{margin:3px 0;font-size:14px}.small{font-size:12px}
+@media (max-width:1700px){#markTools .muted{display:none}}
+@media (max-width:1440px){#markTools button,#linesBtn{font-size:13px;padding:3px 7px}}
+#sourceLink{color:var(--accent);font-size:13px;white-space:nowrap}
+/* export */
+#exportFrames{display:flex;flex-wrap:wrap;gap:8px}
+#exportFrames label{display:flex;flex-direction:column;align-items:center;font-size:13px}
+#exportFrames img{width:96px;height:54px;object-fit:cover;border:1px solid var(--line)}
+.formGrid{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-size:15px}.formGrid label{display:flex;flex-direction:column;gap:2px}
+.formGrid input[type=text],.formGrid input[type=email],.formGrid input[type=date]{width:100%}
+input.num{width:70px}
+input[type=email],input[type=date]{background:#0b121b;color:#f2f6fa;border:1px solid var(--line);border-radius:5px;padding:6px 10px;font:inherit}
+#fallbackTexts textarea{width:100%;height:90px;font-family:ui-monospace,Consolas,monospace;font-size:12px;background:#0b121b;color:#f2f6fa;border:1px solid var(--line)}
+#fallbackImages{display:flex;flex-wrap:wrap;gap:8px}#fallbackImages figure{margin:0;font-size:13px}#fallbackImages img{width:192px;display:block}
+/* blocking and warning overlays */
+#block{position:fixed;inset:0;z-index:20;background:#0f1620;display:flex;align-items:center;justify-content:center;padding:20px}
+#smallWin,#storeWarn{position:fixed;left:50%;transform:translateX(-50%);top:52px;z-index:15;background:#4d3a14;border:2px solid #e0b040;border-radius:6px;padding:8px 14px;max-width:min(720px,94vw)}
+#storeWarn{top:auto;bottom:62px}
+@media (max-height:760px){.card h1{font-size:19px}.illus canvas{width:192px;height:108px}.screen>.body{padding:8px 14px}#checkBox{height:56px}}
+@media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
+.coachTarget{outline:3px solid #ffe14d !important;outline-offset:-3px}
+#video{position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0;pointer-events:none}
+#bootNote{max-width:640px;margin:32px auto;padding:0 18px}#bootError{white-space:pre-wrap;color:#e0b040}

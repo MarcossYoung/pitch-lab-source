@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pitch calibration - labeling app</title><link rel="stylesheet" href="/static/style.css">
+<body>
+<header class="page"><h1>Pitch calibration</h1><a href="/">Home</a><span id="who" class="muted"></span></header>
+<main>
+<p id="pickerNotice" class="muted" role="status"></p>
+<section id="picker" hidden>
+  <div id="continueRow" class="toolbar"></div>
+  <div id="sets"></div>
+  <section class="card" id="finish"><h2>Finish: write submitted frames to the corpus</h2>
+    <p class="muted">Nothing reaches the corpus any other way. First you see exactly what would be written (frames, points, whether a backup is made). Nothing is written until you confirm there.</p>
+    <button id="applyReview" type="button" class="big">Review and apply...</button> <span id="applyResult" class="muted" role="status"></span></section>
+  <details class="setup"><summary>Set up: in-goal depth (for dead-ball corners)</summary>
+    <p class="muted">Dead-ball corners can always be labeled. Until a depth is recorded they are saved as "position unknown" and are left out of the click check. Give a depth only if you measured it or have a drawing; the source is required and nothing is guessed. If dead-ball points were already applied with a different depth, Apply refuses and writes nothing.</p>
+    <form id="depthForm" class="grid2">
+      <span>In-goal depth A (m)</span><span><input id="d_a_v" type="number" step="any" min="0" size="6"> source <input id="d_a_s" type="text"> <label><input type="checkbox" id="d_a_u"> unknown</label></span>
+      <span>In-goal depth B (m)</span><span><input id="d_b_v" type="number" step="any" min="0" size="6"> source <input id="d_b_s" type="text"> <label><input type="checkbox" id="d_b_u"> unknown</label></span>
+      <span></span><span><button type="submit">Save depths</button> <span id="depthResult" class="muted" role="status"></span></span>
+    </form></details>
+  <details class="setup"><summary>Set up: sample frames from a time window</summary>
+    <p class="muted">Frames are read with the pipeline's own direct-seek reader (native frame = round(t * fps)); each PNG gets a sha256 that is re-checked whenever it is loaded.</p>
+    <form id="sampleForm" class="grid2">
+      <label for="s_id">Set id</label><input id="s_id" required pattern="[a-z0-9][a-z0-9_-]{0,63}">
+      <label for="s_label">Label</label><input id="s_label" required>
+      <label for="s_start">Start (s)</label><input id="s_start" type="number" step="any" min="0" required>
+      <label for="s_end">End (s)</label><input id="s_end" type="number" step="any" min="0" required>
+      <label for="s_step">Every (s)</label><input id="s_step" type="number" step="any" min="0.04" required>
+      <label for="s_purpose">Purpose / restrictions</label><input id="s_purpose">
+      <span></span><span><button type="submit">Sample frames</button></span>
+    </form></details>
+</section>
+
+<dialog id="applyDialog" aria-labelledby="applyTitle"><h2 id="applyTitle">Write to the corpus?</h2>
+  <div id="applyBody"></div>
+  <div class="actions"><button id="applyCancel" type="button">Cancel</button><button id="applyGo" type="button" class="primary">Apply now</button></div></dialog>
+</main>
+
+<section id="workspace" hidden>
+  <header id="statusBar">
+    <a id="backLink" href="#">&lsaquo; Frames</a><span class="sep">|</span>
+    <strong id="sbFrame"></strong><span class="sep">|</span>
+    <span id="sbSubmitted"></span><span class="sep">|</span>
+    <span id="sbPoints"></span><span class="sep">|</span>
+    <span id="sbSaved"></span><span class="sep">|</span>
+    <span id="sbTimer"></span>
+    <span class="grow"></span>
+    <a id="nextUnfinished" href="#" hidden>Next unfinished frame &rarr;</a>
+    <span id="blindBadge" class="badge"></span>
+    <button id="helpBtn" type="button" aria-label="Help and shortcuts" title="Help and shortcuts (?)">?</button>
+  </header>
+  <div id="stage">
+    <div id="imagePane">
+      <div id="overlays"><div id="banner" hidden></div>
+      <div id="blindNote" hidden><span id="blindText"></span><button id="blindHide" type="button">Got it</button></div></div>
+      <div id="vwrap">
+        <div id="viewport"><div id="stack"><canvas id="image" aria-label="Video frame. Click a pitch-line crossing to place a marker."></canvas><canvas id="marks" aria-hidden="true"></canvas></div></div>
+        <div id="zoomBar"><button id="zoomOut" type="button" title="Zoom out (-)">-</button><span id="zoomLabel">fit</span><button id="zoomIn" type="button" title="Zoom in (+)">+</button><button id="zoomFit" type="button" title="Fit (0)">Fit</button><button id="zoom100" type="button" title="100% (1)">100%</button></div>
+      </div>
+      <div id="notice" role="status"></div>
+      <div id="checkBox"><p id="checkMessage"></p><p id="checkCaveat" class="muted"></p><details id="checkMath" hidden><summary>How is this calculated?</summary><p id="checkExplain"></p></details></div>
+    </div>
+    <aside id="side" aria-label="Loupe, pitch diagram and points">
+      <div id="loupeBox"><canvas id="loupe" width="148" height="148" aria-label="4 times magnifier"></canvas>
+        <div class="tip">4x loupe. The cross marks the exact pixel. Arrow keys nudge the marker 1 px (Shift: 5 px).<br><button id="flipBtn" type="button" aria-pressed="false" title="Rotate the diagram 180 degrees to match the camera view. Display only: names do not change.">Flip view</button></div></div>
+      <div id="pickBox"><div id="pickHint"></div><svg id="diagram" role="group" aria-label="Top-down pitch: pick the crossing, goal post or dead-ball corner that matches the marker"></svg>
+        <div id="diagramTip" aria-live="polite"></div>
+        <div id="filterRow"><input id="search" type="text" placeholder="Filter by name, Enter picks the first" aria-label="Filter crossings by name" autocomplete="off"><div id="matchList" hidden></div></div></div>
+      <div id="pointsBox"><h2>Points (<span id="count">0</span>)</h2>
+        <div id="pointsScroll"><table><thead id="pointsHead"></thead><tbody id="points"></tbody></table></div>
+       </div>
+    </aside>
+  </div>
+  <footer id="actionBar">
+    <button id="undo" type="button" title="Undo (Z or Ctrl+Z)">Undo (Z)</button>
+    <button id="prevBtn" type="button" title="Previous frame (P or [)">&larr; Prev (P)</button>
+    <button id="nextBtn" type="button" title="Next frame (N or ])">Next (N) &rarr;</button>
+    <label><input type="checkbox" id="hiddenBox"> Hidden by player (H)</label>
+    <label><input type="checkbox" id="unusable"> Pitch not usable (U)</label>
+    <input id="reason" type="text" placeholder="why not usable?" aria-label="Reason the pitch is not usable" hidden>
+    <span class="grow"></span>
+    <button id="reopen" type="button" hidden>Reopen</button>
+    <button id="submit" type="button" class="primary big">Submit frame (Ctrl+Enter)</button>
+  </footer>
+</section>
+
+<dialog id="submitDialog" aria-labelledby="submitTitle"><h2 id="submitTitle">Submit this frame?</h2><div id="submitBody"></div>
+  <div class="actions"><button id="submitCancel" type="button">Go back</button><button id="submitGo" type="button" class="primary">Submit</button></div></dialog>
+
+<dialog id="helpDialog" aria-labelledby="helpTitle"><h2 id="helpTitle">Help</h2>
+  <h3>The pitch diagram</h3>
+  <p>It is drawn to scale, seen from above: goal line A on the left, goal line B on the right, touchline A at the top. Press "Flip view" to turn it 180 degrees if that matches your camera better (display only, names do not change). Round dots are line crossings, diamonds are goal-post bases (leave them unclicked if you cannot see them), squares are dead-ball corners. If the in-goal depth has not been measured, the in-goal strip is a schematic and dead-ball points are saved with "position unknown" and left out of the check.</p>
+  <h3>How to place a point</h3>
+  <p>1. Click the crossing on the image. A yellow marker appears (it is not saved yet).<br>2. Pick its name: click its shape on the pitch diagram, use the keys below, or type in the filter box and press Enter.<br>3. Use the loupe and the arrow keys to move the marker exactly onto the crossing.</p>
+  <h3 id="blindHelpTitle">Blind frames</h3>
+  <p id="blindHelp"></p>
+  <h3>Shortcuts</h3>
+  <table><tbody>
+    <tr><td><kbd>Z</kbd> or <kbd>Ctrl+Z</kbd></td><td>undo last point or edit</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>cancel the marker that has no name yet</td></tr>
+    <tr><td><kbd>Delete</kbd></td><td>remove the selected point</td></tr>
+    <tr><td>Arrow keys</td><td>nudge the pending or selected marker 1 px (<kbd>Shift</kbd> = 5 px)</td></tr>
+    <tr><td><kbd>1</kbd>-<kbd>9</kbd> then <kbd>1</kbd>-<kbd>6</kbd></td><td>pick a crossing for the pending marker: the numbered line along the pitch, then the numbered line across (the numbers are drawn on the diagram)</td></tr>
+    <tr><td><kbd>G</kbd> then <kbd>1</kbd>-<kbd>4</kbd></td><td>goal-post base A, B, C or D (A and B at goal line A, C and D at goal line B)</td></tr>
+    <tr><td><kbd>D</kbd> then <kbd>1</kbd>-<kbd>4</kbd></td><td>dead-ball corner: 1 = end A / touchline A, 2 = end A / touchline B, 3 = end B / touchline A, 4 = end B / touchline B</td></tr>
+    <tr><td><kbd>H</kbd></td><td>hidden by a player: toggle on the pending or selected point</td></tr>
+    <tr><td><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd> <kbd>1</kbd></td><td>zoom in / out / fit / 100% (digits pick a crossing while a marker is pending)</td></tr>
+    <tr><td>Hold <kbd>Space</kbd> + drag</td><td>pan</td></tr>
+    <tr><td><kbd>P</kbd> / <kbd>N</kbd> or <kbd>[</kbd> / <kbd>]</kbd></td><td>previous / next frame</td></tr>
+    <tr><td><kbd>U</kbd></td><td>toggle "pitch not usable"</td></tr>
+    <tr><td><kbd>Ctrl+Enter</kbd></td><td>submit (you still get a confirmation)</td></tr>
+    <tr><td><kbd>?</kbd></td><td>this panel</td></tr>
+  </tbody></table>
+  <p class="muted">Shortcuts are ignored while you type in a text box.</p>
+  <div class="actions"><button id="helpClose" type="button" class="primary">Close</button></div></dialog>
+<script src="/static/core.js"></script><script src="/static/calibrate.js"></script>
+</body>
+</html>

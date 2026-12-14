@@ -1,0 +1,26 @@
+{
+ "match_id": "cuba-v-hindu-260718",
+ "video": "data/HinduVSCuba/260718 PREA CUBA vs. Hindu.mov",
+ "play_periods": [
+  [
+   90,
+   5258
+  ]
+ ],
+ "play_periods_source": "benchmark/detection_testset/manifest.json (videos.hindu); one period, so any half-time inside it is NOT skipped",
+ "anchor_corpus": "benchmark/anchors/260718-prea-cuba-v-hindu.manual-anchors.json",
+ "reference_annotation": null,
+ "pitch": "no in-goal depths recorded, so no pitch positions; the camera runs where anchors allow and has failed its gate on most Hindu windows so far",
+ "referee_rule": {
+  "id": "miami-v-houston-yellow-shirt",
+  "validated_for_this_match": false,
+  "note": "the Miami v Houston yellow-shirt rule is applied unchanged and is NOT validated for Cuba v Hindu: do not read `referee` (or its absence) as correct"
+ },
+ "seek_numbering": "unstable",
+ "seek_numbering_note": "a direct seek and a read-forward show different pictures at the same frame number (docs/HINDU_CUBA_RUN.md)",
+ "weights": "output/finetune/e1-v8s-1280/best.pt",
+ "imgsz": 1280,
+ "sample_fps": 5.0,
+ "measured_seconds_per_30s": 302,
+ "measured_source": "output/detector_timing/clip-hindu-1225-e1/timing.json (no camera or positions)"
+}

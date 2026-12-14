@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Labeling app</title><link rel="stylesheet" href="/static/style.css">
+<body>
+<header class="page"><h1>Labeling app</h1><span class="muted">local only (127.0.0.1) - pitch calibration</span></header>
+<main>
+<p id="notice" class="muted" role="status"></p>
+<section class="card"><h2>Matches</h2>
+<div id="matches"></div></section>
+<details class="setup"><summary>Set up: add a new match</summary>
+<p class="muted">Role is set here and then locked. Pitch size and in-goal depths have no default: give a value with its source, or leave unknown ticked.</p>
+<form id="newMatch" class="grid2">
+<label for="f_id">Match id</label><input id="f_id" required pattern="[a-z0-9][a-z0-9_-]{0,63}" placeholder="oldglory">
+<label for="f_video">Video path (relative to project)</label><input id="f_video" required>
+<label for="f_filmer">Filmer</label><input id="f_filmer" required placeholder="unknown">
+<label for="f_ground">Ground</label><input id="f_ground" required>
+<label for="f_role">Role (locked after creation)</label><select id="f_role"><option value="">- choose -</option><option>train</option><option>test_holdout</option></select>
+<span>Pitch length (m)</span><span><input id="f_pitch_length_m_v" size="6"> source <input id="f_pitch_length_m_s"> <label><input type="checkbox" id="f_pitch_length_m_u" checked> unknown</label></span>
+<span>Pitch width (m)</span><span><input id="f_pitch_width_m_v" size="6"> source <input id="f_pitch_width_m_s"> <label><input type="checkbox" id="f_pitch_width_m_u" checked> unknown</label></span>
+<span>In-goal depth A (m)</span><span><input id="f_in_goal_depth_a_m_v" size="6"> source <input id="f_in_goal_depth_a_m_s"> <label><input type="checkbox" id="f_in_goal_depth_a_m_u" checked> unknown</label></span>
+<span>In-goal depth B (m)</span><span><input id="f_in_goal_depth_b_m_v" size="6"> source <input id="f_in_goal_depth_b_m_s"> <label><input type="checkbox" id="f_in_goal_depth_b_m_u" checked> unknown</label></span>
+<span></span><span><button type="submit">Create match</button> <span class="muted">Hashing a video the app has no stored hash for can take minutes.</span></span>
+</form></details>
+</main>
+<script src="/static/core.js"></script><script src="/static/home.js"></script>
+</body>
+</html>

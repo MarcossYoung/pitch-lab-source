@@ -1,0 +1,14 @@
+# Provisional rugby tracker (2026-11-13, docs/TRACKING_PROXY.md): BoT-SORT with camera-motion compensation, no ReID,
+# looser association. Chosen from proxy metrics only; identity swaps are not measured by them (see docs/TRACKING_PROXY.md).
+tracker_type: botsort
+track_high_thresh: 0.25   # first association stage
+track_low_thresh: 0.1     # second stage uses detections down to the detector's 0.10 cut
+new_track_thresh: 0.25
+track_buffer: 30          # updates kept alive; with tracker stride 3 at 30 fps this is 3 s
+match_thresh: 0.9         # looser than the 0.8 default: biggest single reduction in broken tracks
+fuse_score: True
+gmc_method: sparseOptFlow # the camera pans during play
+proximity_thresh: 0.5
+appearance_thresh: 0.8
+with_reid: False
+model: auto

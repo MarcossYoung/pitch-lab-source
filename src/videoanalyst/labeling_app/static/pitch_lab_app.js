@@ -62,26 +62,11 @@
     const ctx = B.getContext('2d'); Draw.paintPitch(ctx, B.width, B.height, G, 3);
     Draw.drawOverlay(ctx, Fit.invert3(G), B.width, B.height, 0.6);
   }
-  function consentState() {
-    const missing = [['cFilmed', 'Tick "I filmed this video..."'], ['cAgree', 'Tick "I have read what is collected..."'], ['cAdult', 'Tick "I am 18 or older"']].find(([id]) => !$(id).checked);
-    $('startBtn').disabled = !!missing;
-    $('startMissing').textContent = missing ? missing[1] + ' to start.' : '';
-  }
   function wireWelcome() {
-    const unlock = () => {
-      if (!$('consentFold').open || !$('cFilmed').disabled) return;
-      $('cFilmed').disabled = false; $('cFilmedHint').textContent = '';
-      $('consentHeading').focus({ preventScroll: false });
-    };
-    $('consentFold').addEventListener('toggle', unlock);
-    $('consentFold').querySelector('summary').addEventListener('click', () => setTimeout(unlock, 0));
-    for (const id of ['cFilmed', 'cAgree', 'cAdult']) $(id).addEventListener('change', consentState);
     $('startBtn').onclick = () => {
-      if ($('startBtn').disabled) return;
       PL.consent = { filmed: true, agree: true, adult: true, accepted_at: new Date().toISOString() };
       PL.mark('consent'); PL.show('load');
     };
-    consentState();
   }
 
   // ---------------------------------------------------------------- 2 Load video
@@ -522,7 +507,7 @@
       lab.append(cb, img, el('span', 'Frame ' + (PL.frames.indexOf(f) + 1) + ' (' + fmtTime(f.time) + ')')); box.append(lab);
     }
     $('zipList').replaceChildren(...['frames/f<time in ms>.jpg: one picture per ticked frame', 'labels.json: your clicks (positions and line names)',
-      'consent.json: what you agreed to and the details you typed above', 'players.json: the players you marked or the page found, their teams and which you checked (only if you used this)', 'sampler.json: how the frames were chosen, and the session facts listed in "What Pitch Lab collects"'].map(t => el('li', t)));
+      'consent.json: the details you typed above', 'players.json: the players you marked or the page found, their teams and which you checked (only if you used this)', 'sampler.json: how the frames were chosen, and simple session facts (timings, video length, browser)'].map(t => el('li', t)));
     exportState();
   }
   function exportState() {

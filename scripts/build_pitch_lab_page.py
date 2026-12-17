@@ -38,11 +38,7 @@ ORT_FILES = ["ort.wasm.min.js", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-thr
 SEARCH_META = ("Pitch Lab is a single page where rugby union and sevens filmers mark where painted pitch lines cross on "
                "about 12 frames from their own match video. The video never leaves their computer. The page draws the "
                "fitted pitch over each frame and builds one zip of frames and clicks that they can email to the project.")
-TEXT_KEYS = {"SEND_TO": "send_to", "CONTACT": "contact", "ORG_NAME": "org_name", "PROJECT_NAME": "project_name",
-             "COUNTRY": "country", "CONSENT_VERSION": "consent_version", "CONSENT_DATE": "consent_date",
-             "CONSENT_DRAFT_NOTICE": "consent_draft_notice", "USE_EXTRA": "use_extra", "TEAM": "team",
-             "STORAGE_PLACE": "storage_place", "PUBLISH_SAFEGUARD": "publish_safeguard", "RETENTION": "retention",
-             "DELETE_DAYS": "delete_days", "RIGHTS_TEXT": "rights_text", "GROUNDS_LINE": "grounds_line", "SOURCE_URL": "source_url"}
+TEXT_KEYS = {"SEND_TO": "send_to", "GROUNDS_LINE": "grounds_line", "SOURCE_URL": "source_url"}
 
 
 def export_catalog():

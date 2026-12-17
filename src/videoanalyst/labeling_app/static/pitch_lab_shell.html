@@ -53,33 +53,10 @@ window.addEventListener('error', function (ev) {
       <li>Download one small zip (about 5-10 MB) and email it to us.</li></ol>
     <p><strong>What you get:</strong> your frames with the full pitch drawn on them, plus a top-down view of where players stood: the page finds the players for you, you check them, and it shows the distances between them.<br>
       <strong>Works for:</strong> rugby union and sevens, filmed from the side of the pitch, on a computer. Not for rugby league or football.</p>
-    <details id="consentFold"><summary>Read what we collect and how we use it</summary>
-      <div id="consentText">
-        <p class="draft">{{CONSENT_DRAFT_NOTICE}}</p>
-        <h2 id="consentHeading" tabindex="-1">What Pitch Lab collects, and what we do with it (version {{CONSENT_VERSION}}, {{CONSENT_DATE}})</h2>
-        <p><strong>Who we are.</strong> Pitch Lab is part of {{PROJECT_NAME}}, a project run by {{ORG_NAME}}, {{COUNTRY}}. Contact: {{CONTACT}}.</p>
-        <p><strong>Your video stays on your computer.</strong> This page opens your video inside your own browser. The video is never uploaded, by this page or by us. We never receive your full video.</p>
-        <p><strong>What we receive, and only if you send it.</strong> At the end, the page makes one zip file on your computer. Nothing is sent automatically: we only receive it if you email or share it with us. The zip contains:</p>
-        <ul><li>the frames (still pictures, about 12) that you chose to keep. You can untick any frame before making the zip;</li>
-          <li>your clicks on those frames (positions and the names of pitch lines);</li>
-          <li>if you use them, the players on those frames: where each one stands, which were found automatically, which you added, changed or removed, their team or referee label, and the team names and shirt colours you chose;</li>
-          <li>the details you choose to type in (all optional): a name or nickname, an email, the ground, the match date, the level (senior or junior), the pitch size, and who filmed it;</li>
-          <li>simple facts about your session: how long each frame took, how many points you placed, and how well they agreed; the video's length and picture size; your browser name and window size. Not the video's file name.</li></ul>
-        <p><strong>What the frames may show.</strong> Match frames can show players, referees, coaches and spectators, and these may include <strong>children</strong>. People in the frames may be recognisable, as may kit, sponsors and the ground.</p>
-        <p><strong>How we use it.</strong> To train and test computer models that find the pitch lines, players and teams in rugby video. We may keep frames out of training to test the models. We will not use the frames to identify any person, and we will not sell them. {{USE_EXTRA}} We publish the project's code and trained models openly, so a model trained with your frames may be downloaded and used by others. Publishing a model does not publish your frames.</p>
-        <p><strong>Who can see it.</strong> {{ORG_NAME}} and the people working on the project ({{TEAM}}), on {{STORAGE_PLACE}}. We show frames outside the project team (for example in a talk or post) <strong>only</strong> if you tick the separate box when you make the zip. Even then, we {{PUBLISH_SAFEGUARD}}.</p>
-        <p><strong>How long we keep it.</strong> {{RETENTION}}.</p>
-        <p><strong>Deleting your contribution.</strong> Email {{CONTACT}} with your contribution code (shown when you make the zip, for example PL-7K3Q-92XD). We will delete your frames, clicks and details within {{DELETE_DAYS}} days and confirm by email. A model that was already trained using your frames cannot "forget" them, but we will not use them in any new training after your request.</p>
-        <p><strong>Your rights.</strong> {{RIGHTS_TEXT}}</p>
-      </div></details>
-    <div class="checks">
-      <label><input type="checkbox" id="cFilmed" disabled> I filmed this video, or I have permission from the person or club who filmed it to share frames from it for this use. <span class="muted" id="cFilmedHint">(open "Read what we collect" first)</span></label>
-      <label><input type="checkbox" id="cAgree"> I have read what is collected and agree to it being used as described. Where the frames show other people, including children, I am entitled to share them for this use (for example under my club's filming policy, or with parents' agreement).</label>
-      <label><input type="checkbox" id="cAdult"> I am 18 or older.</label>
-    </div>
+    <div id="consentText"><p><strong>Thank you for helping!</strong> When you are done, you can email the zip file to <strong>{{SEND_TO}}</strong>. That is all: no forms, no sign-up. Your video stays on your computer, and nothing is sent unless you email it.</p></div>
   </div></div>
   <footer class="bar"><span>Your video stays on your computer.</span><span class="grow"></span><span id="startMissing" class="muted" role="status"></span>
-    <button id="startBtn" type="button" class="primary big" disabled>Start (Enter)</button></footer>
+    <button id="startBtn" type="button" class="primary big">Start (Enter)</button></footer>
 </section>
 
 <!-- 2 Load video -->

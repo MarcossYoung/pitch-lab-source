@@ -84,13 +84,7 @@ const SIZES = [[1366, 768], [1280, 720], [1920, 1080], [1536, 864]];
 
     // ---- 1 Welcome + consent
     await noScroll('welcome'); await shot('welcome');
-    assert.equal(await js("document.getElementById('cFilmed').disabled"), true, 'first box locked until the consent text was opened');
-    await click('#consentFold > summary');
-    await shot('welcome-consent-open');
-    await click('#cFilmed'); await click('#cAgree');
-    assert.equal(await js("document.getElementById('startBtn').disabled"), true, 'Start needs all three boxes');
-    assert.match(await js("document.getElementById('startMissing').textContent"), /18 or older/);
-    await click('#cAdult'); await noScroll('welcome ticked');
+    assert.equal(await js("document.getElementById('startBtn').disabled"), false, 'Start needs no tick boxes');
     await click('#startBtn');
     await until(() => screenIs('load'), 'load screen');
 

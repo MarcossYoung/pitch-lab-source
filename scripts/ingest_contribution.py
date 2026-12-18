@@ -25,6 +25,13 @@ OPTIONAL_JSON_CAPS = {"players.json": 1024 * 1024}
 MAX_PLAYERS_PER_FRAME = 150
 MAX_FRAMES, MAX_SIDE, MAX_PIXELS = 30, 8192, 40_000_000
 MIN_POINTS, MIN_MEAN_POINTS, MAX_RMS_M, MIN_FIT_POINTS = 4, 6.0, 1.5, 5
+# Optional per-frame `fit` (the page's own homography): a cross-check only, our refit stays authoritative.
+FIT_KEYS = {"model", "image_to_pitch_homography", "pitch_to_image_homography", "rms_m", "n_points", "n_points_used",
+            "pitch_length_m", "pitch_width_m", "in_goal_depth_known", "mirrored", "status"}
+FIT_REQUIRED = {"model", "image_to_pitch_homography", "rms_m", "n_points", "n_points_used", "pitch_length_m",
+                "pitch_width_m", "in_goal_depth_known", "status"}
+FIT_STATUSES = {"checked", "no_check_possible"}
+FIT_MAX_DISAGREE_M, FIT_MAX_RMS_DIFF_M = 0.5, 0.1   # exported vs refit: pitch position of the clicks, and the RMS
 FRAME_NAME = re.compile(r"^frames/(f[0-9]{1,9})\.jpg$")
 SHA = re.compile(r"^[0-9a-f]{64}$")
 SET_ID = "contributed"
@@ -203,6 +210,76 @@ def check_consent(consent):
     return out
 
 
+def clean_matrix(value, label, problems):
+    """A 3x3 matrix of finite numbers that is not singular, as a list of float rows, or None (problem recorded)."""
+    ok = (isinstance(value, list) and len(value) == 3 and all(isinstance(r, list) and len(r) == 3 for r in value)
+          and all(finite(v) and abs(v) < 1e15 for r in value for v in r))
+    if not ok:
+        problems.append(f"{label} must be a 3x3 list of finite numbers")
+        return None
+    m = [[float(v) for v in r] for r in value]
+    det = (m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+           + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]))
+    scale = max(abs(v) for r in m for v in r)
+    if scale == 0 or not math.isfinite(det) or abs(det) <= 1e-12 * scale ** 3:
+        problems.append(f"{label} is singular")
+        return None
+    return m
+
+
+def check_fit(fit, where, problems):
+    """Validate the optional per-frame `fit` object (docs/CONTRIBUTION_FORMAT.md); returns a clean dict or None."""
+    if fit is None:
+        return None
+    mine = []
+    if not isinstance(fit, dict):
+        problems.append(f"{where}: fit must be an object")
+        return None
+    if set(fit) - FIT_KEYS:
+        mine.append(f"unknown field(s) {sorted(set(fit) - FIT_KEYS)}")
+    if FIT_REQUIRED - set(fit):
+        mine.append(f"missing field(s) {sorted(FIT_REQUIRED - set(fit))}")
+    out = {}
+    model = fit.get("model")
+    if isinstance(model, str) and 1 <= len(model) <= 60 and model.isprintable():
+        out["model"] = model
+    else:
+        mine.append("model must be short text")
+    out["image_to_pitch_homography"] = clean_matrix(fit.get("image_to_pitch_homography"), "image_to_pitch_homography", mine)
+    if fit.get("pitch_to_image_homography") is not None:
+        out["pitch_to_image_homography"] = clean_matrix(fit["pitch_to_image_homography"], "pitch_to_image_homography", mine)
+    rms = fit.get("rms_m")
+    if rms is None or (finite(rms) and 0 <= rms <= 1000):
+        out["rms_m"] = None if rms is None else float(rms)
+    else:
+        mine.append("rms_m must be null or a finite number between 0 and 1000")
+    n, used = fit.get("n_points"), fit.get("n_points_used")
+    if all(isinstance(v, int) and not isinstance(v, bool) for v in (n, used)) and 0 <= used <= n <= 120:
+        out["n_points"], out["n_points_used"] = n, used
+    else:
+        mine.append("n_points and n_points_used must be whole numbers, 0 <= used <= n <= 120")
+    for key, low, high in (("pitch_length_m", 20, 300), ("pitch_width_m", 20, 200)):
+        v = fit.get(key)
+        if finite(v) and low <= v <= high:
+            out[key] = float(v)
+        else:
+            mine.append(f"{key} must be a finite number between {low} and {high}")
+    for key in ("in_goal_depth_known", "mirrored"):
+        if key in fit:
+            if isinstance(fit[key], bool):
+                out[key] = fit[key]
+            else:
+                mine.append(f"{key} must be true or false")
+        elif key == "in_goal_depth_known":
+            mine.append("in_goal_depth_known must be true or false")
+    if fit.get("status") in FIT_STATUSES:
+        out["status"] = fit["status"]
+    else:
+        mine.append(f"status must be one of {sorted(FIT_STATUSES)}")
+    problems += [f"{where}: fit: {m}" for m in mine]
+    return None if mine else out
+
+
 def check_labels(labels, files, catalog):
     """Returns clean frame records (with decoded image) or raises Rejected with every problem found."""
     import cv2
@@ -218,7 +295,7 @@ def check_labels(labels, files, catalog):
         raise Rejected(problems + [f"frames must be a list of 1-{MAX_FRAMES} entries"])
     out, ids, indexes, hashes = [], set(), set(), {}
     frame_keys = {"frame_id", "time_seconds", "width", "height", "image_sha256", "points", "position_unknown_points",
-                  "skipped", "skip_reason"}
+                  "skipped", "skip_reason", "fit"}
     for n, frame in enumerate(frames, 1):
         where = f"frame {n}"
         if not isinstance(frame, dict):
@@ -305,9 +382,10 @@ def check_labels(labels, files, catalog):
                 points.append({"name": name, "pixel": {"x": float(pixel["x"]), "y": float(pixel["y"])},
                                "obstructed": obstructed, "_known": want_known})
         problems += [f"{where}: {m}" for m in pproblems]
+        fit = check_fit(frame.get("fit"), where, problems)
         out.append({"frame_id": fid, "frame_index": int(fid[1:]), "time_seconds": float(seconds) if finite(seconds) else 0.0,
                     "width": w, "height": h, "jpeg": data, "image": image, "image_sha256": declared,
-                    "points": points, "skipped": skipped, "skip_reason": reason})
+                    "points": points, "skipped": skipped, "skip_reason": reason, "fit": fit})
     if problems:
         raise Rejected(problems)
     unused = sorted(n for n in files if n.startswith("frames/") and n[7:-4] not in ids)
@@ -394,13 +472,13 @@ def player_counts(players):
 
 
 # ------------------------------------------------------------------ step 3: quality report
-def homography_rms(points, catalog):
-    """RMS pixel->pitch fit residual in metres over non-dead-ball points, or None when < 5 such points."""
+def refit(points, catalog, min_points):
+    """Our own pixel->pitch homography from the clicks: (matrix, src pixels, dst metres), or None."""
     import cv2
     import numpy as np
     from videoanalyst.pitch_geometry import explicit_landmark_points
     usable = [p for p in points if p["_known"] and catalog[p["name"]]["kind"] != "dead_ball"]
-    if len(usable) < MIN_FIT_POINTS:
+    if len(usable) < min_points:
         return None
     landmarks = explicit_landmark_points([p["name"] for p in usable])
     src = np.array([[p["pixel"]["x"], p["pixel"]["y"]] for p in usable], np.float64)
@@ -408,10 +486,45 @@ def homography_rms(points, catalog):
     matrix, _ = cv2.findHomography(src, dst, 0)
     if matrix is None or not np.all(np.isfinite(matrix)):
         return None
+    return matrix, src, dst
+
+
+def homography_rms(points, catalog):
+    """RMS pixel->pitch fit residual in metres over non-dead-ball points, or None when < 5 such points."""
+    import cv2
+    import numpy as np
+    found = refit(points, catalog, MIN_FIT_POINTS)
+    if found is None:
+        return None
+    matrix, src, dst = found
     mapped = cv2.perspectiveTransform(src.reshape(-1, 1, 2), matrix).reshape(-1, 2)
     if not np.all(np.isfinite(mapped)):
         return None
     return float(math.sqrt(float(np.mean(np.sum((mapped - dst) ** 2, axis=1)))))
+
+
+def compare_fit(frame, catalog):
+    """Cross-check the exported fit against our refit from the same clicks. Our refit stays authoritative."""
+    import cv2
+    import numpy as np
+    fit = frame["fit"]
+    found = refit(frame["points"], catalog, MIN_POINTS)
+    row = {"present": True, "status": fit["status"], "rms_declared_m": fit["rms_m"], "agrees": None,
+           "max_disagreement_m": None, "tolerance_m": FIT_MAX_DISAGREE_M}
+    if found is None:
+        return row
+    matrix, src, _ = found
+    theirs = np.array(fit["image_to_pitch_homography"], np.float64)
+    here = cv2.perspectiveTransform(src.reshape(-1, 1, 2), matrix).reshape(-1, 2)
+    there = cv2.perspectiveTransform(src.reshape(-1, 1, 2), theirs).reshape(-1, 2)
+    gap = np.linalg.norm(here - there, axis=1)
+    row["max_disagreement_m"] = round(float(np.max(gap)), 3) if np.all(np.isfinite(gap)) else None
+    row["agrees"] = bool(row["max_disagreement_m"] is not None and row["max_disagreement_m"] <= FIT_MAX_DISAGREE_M)
+    refit_rms = homography_rms(frame["points"], catalog)
+    row["rms_refit_m"] = None if refit_rms is None else round(refit_rms, 3)
+    if fit["rms_m"] is not None and refit_rms is not None and abs(fit["rms_m"] - refit_rms) > FIT_MAX_RMS_DIFF_M:
+        row["agrees"] = False
+    return row
 
 
 def quality_report(frames, catalog, intake_id):
@@ -428,9 +541,15 @@ def quality_report(frames, catalog, intake_id):
             status = "usable"
             if rms is not None and rms > MAX_RMS_M:
                 problems.append(f"high homography residual {rms:.2f} m (limit {MAX_RMS_M} m)")
-        rows.append({"frame_id": f["frame_id"], "status": status, "n_points": len(f["points"]),
-                     "n_known_position": known, "n_obstructed": sum(p["obstructed"] for p in f["points"]),
-                     "fit_rms_m": None if rms is None else round(rms, 3), "flags": problems})
+        row = {"frame_id": f["frame_id"], "status": status, "n_points": len(f["points"]),
+               "n_known_position": known, "n_obstructed": sum(p["obstructed"] for p in f["points"]),
+               "fit_rms_m": None if rms is None else round(rms, 3), "flags": problems}
+        if f.get("fit") is not None:
+            row["exported_fit"] = {"present": True, "agrees": None} if status != "usable" else compare_fit(f, catalog)
+            if row["exported_fit"]["agrees"] is False:
+                problems.append("the page's exported fit disagrees with our refit (max "
+                                f"{row['exported_fit']['max_disagreement_m']} m, tolerance {FIT_MAX_DISAGREE_M} m)")
+        rows.append(row)
         flags += [f"{f['frame_id']}: {m}" for m in problems]
     usable = [r for r in rows if r["status"] == "usable"]
     mean = sum(r["n_points"] for r in usable) / len(usable)

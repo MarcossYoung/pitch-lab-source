@@ -51,6 +51,36 @@ Required: `schema`, `tool_version` (text), `frames` (1-30), and per frame `frame
 `false`), `skip_reason` (default `""`, max 300 chars). `obstructed` is optional per point (default `false`); it means a player
 covers the spot. Unknown keys anywhere in this file are refused.
 
+### Optional per-frame `fit` (tool_version `pitch-lab-0.2.0` and later)
+The camera fit the page itself made from the clicks and draws the pitch with. Additive: the schema stays `contribution-v1`
+(a new optional key, nothing renamed or removed), and zips without it ingest exactly as before. A zip *with* it is refused by
+an ingest older than this change (it rejects unknown fields), so deploy the ingest first. Sent only for frames where the page
+has a fit (4+ points with a known position that pin a homography down); absent otherwise.
+```json
+"fit": {
+  "model": "homography-dlt-lm-v1",
+  "image_to_pitch_homography": [[h00, h01, h02], [h10, h11, h12], [h20, h21, 1]],
+  "pitch_to_image_homography": [[...], [...], [...]],
+  "rms_m": 0.21, "n_points": 7, "n_points_used": 7,
+  "pitch_length_m": 100, "pitch_width_m": 70, "in_goal_depth_known": false,
+  "mirrored": false, "status": "checked"
+}
+```
+- `image_to_pitch_homography`: 3x3, row-major, scaled so `[2][2] = 1`. Maps a full-resolution image pixel `(x, y, 1)` (origin top
+  left, x right, y down, as in `points[].pixel`) to pitch metres: `(X/W, Y/W)` of `H @ (x, y, 1)`. It is the same matrix the page
+  uses to draw the pitch lines over the frame (OpenCV-style DLT + Levenberg-Marquardt, like `cv2.findHomography(.., 0)`).
+- `pitch_to_image_homography`: its inverse, same scaling; optional (the ingest does not need it).
+- Pitch axes, metres, the catalog's: origin at the corner where goal line A meets touchline A; `x` runs along the pitch from goal
+  line A (0) to goal line B (100); `y` runs across from touchline A (0) to touchline B (70). Always 100 x 70 (the catalog
+  assumption); `pitch_length_m`/`pitch_width_m` echo that, not the contributor's declared size.
+- `in_goal_depth_known`: always `false` for this tool (in-goal depth is unknown, so dead-ball points are never fitted).
+- `n_points`: clicks with a known pitch position; `n_points_used`: how many the fit used (all of them today).
+- `rms_m`: RMS pixel->pitch residual in metres over the used points; `null` when there are fewer than 5 (nothing to check against).
+- `mirrored`: the page's check that the fit reverses handedness (true usually means points named the wrong way round).
+- `status`: `checked` (5+ points) or `no_check_possible` (exactly 4).
+The ingest validates shape and ranges (finite non-singular matrices, `rms_m` 0-1000, counts 0-120 with used <= n, 20-300 m
+length, 20-200 m width, known statuses). Any malformed `fit` rejects the zip.
+
 Rules checked by the ingest:
 - `frame_id` is `f` + digits and `frames/<frame_id>.jpg` must exist. Every image in `frames/` needs a labels entry.
 - The JPEG decodes at exactly `width` x `height`; `image_sha256` matches; no two frames share an image.
@@ -126,3 +156,9 @@ Sent only when the contributor marked players or ran "Find players" on a ticked 
   at least 5 non-dead-ball points). A contribution is `needs_review` when any usable frame has fewer than 4 points
   (recorded as unusable), RMS above 1.5 m, or the mean points per usable frame is 6 or fewer. `needs_review` data is still
   ingested; the flag is also written to the corpus under `intake.review_status`.
+- A frame's `fit`, when present, is kept with `labels.json` and **cross-checked, never trusted**: the ingest refits from the
+  clicks itself (that refit is what the corpus and `fit_rms_m` use), then maps the clicked pixels through both homographies.
+  If they differ by more than 0.5 m anywhere, or the declared `rms_m` differs from the refit RMS by more than 0.1 m, the
+  frame gets a flag ("exported fit disagrees with our refit"), the contribution becomes `needs_review`, and the report row
+  carries `exported_fit` (`agrees`, `max_disagreement_m`, `rms_declared_m`, `rms_refit_m`). Rows for frames without a fit
+  have no `exported_fit` key.

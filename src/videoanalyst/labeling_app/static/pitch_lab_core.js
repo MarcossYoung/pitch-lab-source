@@ -6,7 +6,7 @@
   const Fit = typeof module !== 'undefined' && module.exports ? require('./pitch_lab_fit.js') : root.PitchFit;
   const I18n = typeof module !== 'undefined' && module.exports ? require('./pitch_lab_i18n.js') : root.PitchI18n;   // English until the page switches language
   const T_ = (key, p) => I18n.t(key, p);
-  const TOOL_VERSION = 'pitch-lab-0.1.0';
+  const TOOL_VERSION = 'pitch-lab-0.2.0';   // 0.2.0: labels.json frames may carry the optional `fit` (still contribution-v1)
   // Placeholder thresholds (spec 3.1 / 3.4: to be set from the owner's leave-one-out errors before launch).
   const T = { spotOnM: 0.75, closeM: 2, farM: 5, nearPx: 15, postAbovePx: 60 };
 
@@ -171,12 +171,27 @@
   }
   const frameIdFor = seconds => 'f' + Math.max(0, Math.round(seconds * 1000));   // time in milliseconds (format doc)
 
-  // ---- contribution-v1 builders. frames: [{frameId, time, width, height, sha256, points}] (done and ticked only).
+  // ---- contribution-v1 builders. frames: [{frameId, time, width, height, sha256, points, fit?}] (done and ticked only).
+  // The optional per-frame `fit` is the page's own camera fit (docs/CONTRIBUTION_FORMAT.md "fit"): the very matrix the results
+  // screen draws the pitch with, so the ingest can cross-check it. Pitch metres: origin at goal line A x touchline A, x along
+  // the pitch to goal line B (0-100), y across to touchline B (0-70); pixels are full-resolution image pixels. Null when the
+  // page has no fit for the frame (fewer than 4 usable points, or points that do not pin a homography down).
+  function fitExport(points, catalog, assessment) {
+    const a = assessment || assess(points, catalog), H = a.matrix;
+    if (!H) return null;
+    const norm = M => { const k = M && M[2][2]; return M && isFinite(k) && Math.abs(k) > 1e-12 ? M.map(r => r.map(v => v / k)) : M; };
+    const toPixel = norm(Fit.invert3(H)), toPitch = norm(H), flat = M => M && M.every(r => r.every(isFinite));
+    if (!flat(toPitch) || !flat(toPixel)) return null;
+    const checked = !!(a.check && a.check.status === 'checked'), rms = checked && isFinite(a.check.rms_fit_m) ? a.check.rms_fit_m : null;
+    return { model: 'homography-dlt-lm-v1', image_to_pitch_homography: toPitch, pitch_to_image_homography: toPixel,
+      rms_m: rms, n_points: a.n, n_points_used: a.n, pitch_length_m: 100, pitch_width_m: 70, in_goal_depth_known: false,
+      mirrored: !!a.mirrored, status: checked ? 'checked' : 'no_check_possible' };
+  }
   function buildLabels(frames) {
-    return { schema: 'contribution-v1', tool_version: TOOL_VERSION, frames: frames.map(f => ({
+    return { schema: 'contribution-v1', tool_version: TOOL_VERSION, frames: frames.map(f => Object.assign({
       frame_id: f.frameId, time_seconds: Math.round(f.time * 10000) / 10000, width: f.width, height: f.height, image_sha256: f.sha256,
       points: f.points.map(p => ({ name: p.name, pixel: { x: p.pixel.x, y: p.pixel.y }, obstructed: !!p.obstructed })),
-      position_unknown_points: [], skipped: false, skip_reason: '' })) };
+      position_unknown_points: [], skipped: false, skip_reason: '' }, f.fit ? { fit: f.fit } : {})) };
   }
   const clip = (s, n) => String(s || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, n);
   const positive = v => { const x = Number(v); return isFinite(x) && x > 0 ? x : null; };
@@ -194,6 +209,6 @@
   }
 
   const api = { TOOL_VERSION, T, X_LINES, Y_LINES, POSTS, LAB_NAMES, EASY, labName, alias, capital, filterNames, keyPick, assess, swapHint,
-    feedback, get CAVEAT() { return T_('fb.caveat'); }, gradeText, doneCheck, framesWanted, minutesLeft, contributionCode, frameIdFor, buildLabels, buildConsent };
+    feedback, get CAVEAT() { return T_('fb.caveat'); }, gradeText, doneCheck, framesWanted, minutesLeft, contributionCode, frameIdFor, fitExport, buildLabels, buildConsent };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PitchLabCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -358,3 +358,80 @@ def test_players_are_stored_and_counted_by_who_checked_them(tmp_path, root):
 def test_bad_players_reject_the_zip(tmp_path, root, rows, kw):
     rejected(build_zip(tmp_path / "bad.zip", extra=players_json(rows, **kw)), root)
     assert not root.exists()
+
+
+# ------------------------------------------------------------------ the optional per-frame `fit`
+def page_fit(entry, **over):
+    """What the page exports: pixel -> pitch homography fitted from the entry's clicks, in metres."""
+    src = np.array([[p["pixel"]["x"], p["pixel"]["y"]] for p in entry["points"]], np.float64)
+    dst = np.array([[CATALOG[p["name"]]["pitch"]["x"], CATALOG[p["name"]]["pitch"]["y"]] for p in entry["points"]], np.float64)
+    h, _ = cv2.findHomography(src, dst, 0)
+    h = h / h[2, 2]
+    mapped = cv2.perspectiveTransform(src.reshape(-1, 1, 2), h).reshape(-1, 2)
+    fit = {"model": "homography-dlt-lm-v1", "image_to_pitch_homography": h.tolist(),
+           "pitch_to_image_homography": (np.linalg.inv(h) / np.linalg.inv(h)[2, 2]).tolist(),
+           "rms_m": float(np.sqrt(np.mean(np.sum((mapped - dst) ** 2, axis=1)))), "n_points": len(src),
+           "n_points_used": len(src), "pitch_length_m": 100, "pitch_width_m": 70, "in_goal_depth_known": False,
+           "mirrored": False, "status": "checked"}
+    fit.update(over)
+    return fit
+
+
+def frames_with_fit(count=3, **over):
+    frames = [frame_entry(100 + 10 * i, None) for i in range(count)]
+    for entry, _ in frames:
+        entry["fit"] = page_fit(entry, **over)
+    return frames
+
+
+def test_zip_with_fit_is_accepted_stored_and_cross_checked(tmp_path, root):
+    result = ic.ingest(build_zip(tmp_path / "a.zip", frames=frames_with_fit(), noise=0.0), root)
+    assert result["review_status"] == "ok", result["flags"]
+    match = Context(root, root).match_dir(result["match_id"])
+    report = json.loads((match / "intake-report.json").read_text())
+    assert all(r["exported_fit"]["agrees"] is True and r["exported_fit"]["max_disagreement_m"] < 0.05 for r in report["frames"])
+    stored = json.loads((match / "contribution" / "labels.json").read_text())
+    assert all("fit" in f for f in stored["frames"]), "the exported fit is kept with the labels"
+
+
+def test_zip_without_fit_is_unchanged(tmp_path, root):
+    result = ic.ingest(build_zip(tmp_path / "a.zip"), root)
+    report = json.loads((Context(root, root).match_dir(result["match_id"]) / "intake-report.json").read_text())
+    assert result["review_status"] == "ok" and all("exported_fit" not in r for r in report["frames"])
+
+
+def test_fit_that_disagrees_with_our_refit_is_flagged_not_trusted(tmp_path, root):
+    frames = frames_with_fit()
+    shifted = np.array(frames[0][0]["fit"]["image_to_pitch_homography"])
+    shifted[0, 2] += 6.0   # six metres along the pitch
+    frames[0][0]["fit"]["image_to_pitch_homography"] = shifted.tolist()
+    frames[0][0]["fit"].pop("pitch_to_image_homography")
+    result = ic.ingest(build_zip(tmp_path / "a.zip", frames=frames), root)
+    assert result["review_status"] == "needs_review"
+    assert any("exported fit disagrees" in f and frames[0][0]["frame_id"] in f for f in result["flags"])
+    report = json.loads((Context(root, root).match_dir(result["match_id"]) / "intake-report.json").read_text())
+    bad = [r for r in report["frames"] if r["exported_fit"]["agrees"] is False]
+    assert len(bad) == 1 and bad[0]["exported_fit"]["max_disagreement_m"] > 2
+    assert bad[0]["fit_rms_m"] is not None and bad[0]["fit_rms_m"] < 0.1   # our own refit is what is reported
+
+
+@pytest.mark.parametrize("change", [
+    {"extra_field": 1}, {"image_to_pitch_homography": [[1, 0, 0], [0, 1, 0]]}, {"image_to_pitch_homography": [[0] * 3] * 3},
+    {"image_to_pitch_homography": [[1, 0, 0], [0, 1, 0], [0, 0, "x"]]}, {"image_to_pitch_homography": [[1, 0, 0], [0, 1, 0], [0, 0, 1e300]]},
+    {"rms_m": -1}, {"rms_m": "0.1"}, {"n_points": 2, "n_points_used": 5}, {"n_points": True}, {"pitch_length_m": 0},
+    {"pitch_width_m": 1e6}, {"in_goal_depth_known": "no"}, {"status": "great"}, {"model": ""}, {"mirrored": 1}])
+def test_malformed_fit_rejects_the_zip(tmp_path, root, change):
+    frames = frames_with_fit(count=2)
+    frames[0][0]["fit"].update(change)
+    message = rejected(build_zip(tmp_path / "a.zip", frames=frames), root)
+    assert "fit" in message
+    assert not root.exists() or not tree(root)
+
+
+def test_fit_must_be_an_object_and_missing_fields_are_named(tmp_path, root):
+    frames = frames_with_fit(count=2)
+    frames[0][0]["fit"] = [1, 2]
+    assert "fit must be an object" in rejected(build_zip(tmp_path / "a.zip", frames=frames), root)
+    frames = frames_with_fit(count=2)
+    del frames[0][0]["fit"]["rms_m"]
+    assert "missing field" in rejected(build_zip(tmp_path / "b.zip", frames=frames), root)

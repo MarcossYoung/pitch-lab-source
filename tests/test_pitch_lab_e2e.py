@@ -145,6 +145,13 @@ def test_the_zip_follows_contribution_v1(run):
         for p in frame["points"]:   # clicks land on the known landmark pixels (screen -> image rounding only)
             x, y = run["truth"]["clicks"][p["name"]]
             assert abs(p["pixel"]["x"] - x) < 1.5 and abs(p["pixel"]["y"] - y) < 1.5, p
+        fit = frame["fit"]   # the page's own camera fit, in pitch metres (docs/CONTRIBUTION_FORMAT.md)
+        assert fit["status"] == "checked" and fit["n_points"] == len(CLICKS) and fit["rms_m"] < 0.3, fit
+        for p in frame["points"]:   # image -> pitch lands on the catalog metres
+            m = np.array(fit["image_to_pitch_homography"])
+            v = m @ [p["pixel"]["x"], p["pixel"]["y"], 1.0]
+            want = CATALOG[p["name"]]["pitch"]
+            assert abs(v[0] / v[2] - want["x"]) < 0.5 and abs(v[1] / v[2] - want["y"]) < 0.5, (p, fit)
     session = sampler["session"]
     assert session["video"]["width"] == W and session["practice"]["right"] >= 4
     assert any(s["reason"] for s in session["skips"]), "the skipped frame's reason is recorded"
@@ -161,3 +168,4 @@ def test_the_zip_ingests_with_a_good_fit(run, tmp_path):
     report = json.loads((scratch / "matches" / result["match_id"] / "intake-report.json").read_text(encoding="utf-8"))
     usable = [f for f in report["frames"] if f["status"] == "usable"]
     assert len(usable) >= 2 and all(f["fit_rms_m"] < 0.3 for f in usable), report["frames"]
+    assert all(f["exported_fit"]["agrees"] is True for f in usable), report["frames"]   # the page's fit matches our refit

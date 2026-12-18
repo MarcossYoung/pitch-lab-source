@@ -253,6 +253,7 @@ const SIZES = [[1366, 768], [1280, 720], [1920, 1080], [1536, 864]];
 
     const external = requests.filter(u => !/^(file|blob|data):/.test(u));
     assert.ok(external.every(u => u.startsWith('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/')), 'only the pinned CDN was contacted: ' + external.join(', '));
+    assert.deepEqual(requests.filter(u => /\/undefined(\?|#|$)/.test(u)), [], 'no thumbnail requested before it exists (GET /undefined)');
     assert.deepEqual(problems, [], 'no page exceptions or native dialogs');
     console.log(`browser checks passed (${scrollChecks} no-scroll checks at ${SIZES.map(s => s.join('x')).join(', ')}; ${shotNo} screenshots; CDN requests: ${external.length})`);
     await Promise.race([send('Browser.close').catch(() => {}), sleep(3000)]);

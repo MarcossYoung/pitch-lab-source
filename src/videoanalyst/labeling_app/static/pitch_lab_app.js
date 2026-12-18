@@ -124,7 +124,8 @@
     for (let i = 0; i < total; i++) {
       const p = list[i], b = el('button', undefined, 'thumb'); b.type = 'button';
       if (p) {
-        const img = el('img'); img.src = p.thumb; I18n.setAttr(img, 'alt', 'p.thumb.alt', { time: fmtTime(p.time) }); b.append(img, el('span', fmtTime(p.time)));
+        const img = el('img'); if (p.thumb) img.src = p.thumb;   // no src until the thumbnail exists: an unset thumb would request /undefined
+        I18n.setAttr(img, 'alt', 'p.thumb.alt', { time: fmtTime(p.time) }); b.append(img, el('span', fmtTime(p.time)));
         if (picking && picking.finished && PL.frames[i]) { I18n.setAttr(b, 'title', 'p.thumb.title'); b.onclick = () => PL.swapFrame(PL.frames[i], true); }
         else b.disabled = true;
       } else b.disabled = true;
@@ -150,6 +151,7 @@
         const keep = I18n.mk('button', 'p.keep'); keep.type = 'button'; keep.onclick = () => box.replaceChildren();
         box.append(use, keep);
       }
+      for (const c of p.candidates) if (!thumbOf.has(c.time)) thumbOf.set(c.time, c.thumb);   // thumbnails show as soon as they exist
       renderThumbs(p.picked.map(q => Object.assign({ thumb: thumbOf.get(q.time) }, q)), want);
     }, () => picking.stop);
     for (const c of out.candidates) thumbOf.set(c.time, c.thumb);
@@ -563,7 +565,7 @@
       const zip = new root.JSZip(), frames = [];
       for (const f of sent) {
         const buf = await f.blob.arrayBuffer();
-        frames.push({ frameId: f.id, time: f.time, width: f.width, height: f.height, sha256: hex(await crypto.subtle.digest('SHA-256', buf)), points: f.state.points });
+        frames.push({ frameId: f.id, time: f.time, width: f.width, height: f.height, sha256: hex(await crypto.subtle.digest('SHA-256', buf)), points: f.state.points, fit: PC.fitExport(f.state.points, CATALOG) });
         zip.file('frames/' + f.id + '.jpg', buf, { binary: true, compression: 'STORE' });
       }
       const labels = PC.buildLabels(frames), consent = PC.buildConsent(fm, CFG.consentVersion, PL.consent ? PL.consent.accepted_at : new Date().toISOString());

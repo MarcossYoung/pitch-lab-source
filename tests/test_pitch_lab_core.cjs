@@ -112,4 +112,28 @@ test('labels.json and consent.json carry only fields the format allows', () => {
   assert.equal(consent.contact, undefined); assert.equal(consent.match_date, '2026-11-14');
   assert.deepEqual(consent.granted, { training: true, publish_frames: false });
 });
+test('fit export: the page\'s own matrix, in metres, with its conventions and rms', () => {
+  const pts = SIX.map(n => px(n)), fit = C.fitExport(pts, catalog);
+  assert.deepEqual(Object.keys(fit).sort(), ['image_to_pitch_homography', 'in_goal_depth_known', 'mirrored', 'model', 'n_points', 'n_points_used', 'pitch_length_m', 'pitch_to_image_homography', 'pitch_width_m', 'rms_m', 'status']);
+  assert.equal(fit.status, 'checked'); assert.equal(fit.n_points, 6); assert.equal(fit.n_points_used, 6);
+  assert.equal(fit.pitch_length_m, 100); assert.equal(fit.pitch_width_m, 70); assert.equal(fit.in_goal_depth_known, false);
+  assert.ok(fit.rms_m >= 0 && fit.rms_m < 0.05, 'rms ' + fit.rms_m); assert.equal(fit.mirrored, false);
+  assert.ok(Math.abs(fit.image_to_pitch_homography[2][2] - 1) < 1e-9);
+  // pixel -> pitch maps a click onto its catalog metres (origin: goal line A x touchline A; x along the length, y across)
+  const m = F.applyH(fit.image_to_pitch_homography, [pts[1].pixel.x, pts[1].pixel.y]), want = catalog[pts[1].name].pitch;
+  assert.ok(Math.hypot(m[0] - want.x, m[1] - want.y) < 0.05);
+  const back = F.applyH(fit.pitch_to_image_homography, [want.x, want.y]);
+  assert.ok(Math.hypot(back[0] - pts[1].pixel.x, back[1] - pts[1].pixel.y) < 0.5);
+  assert.doesNotThrow(() => JSON.parse(JSON.stringify(fit)));
+  const four = C.fitExport(SIX.slice(0, 4).map(n => px(n)), catalog);   // four points: a fit, but nothing to check it against
+  assert.equal(four.status, 'no_check_possible'); assert.equal(four.rms_m, null);
+  assert.equal(C.fitExport(SIX.slice(0, 3).map(n => px(n)), catalog), null);
+});
+test('buildLabels adds fit only when there is one (older shape otherwise)', () => {
+  const pts = SIX.map(n => px(n)), f = { frameId: 'f1000', time: 1, width: 1920, height: 1080, sha256: 'a'.repeat(64), points: pts };
+  const labels = C.buildLabels([Object.assign({ fit: C.fitExport(pts, catalog) }, f), Object.assign({}, f, { frameId: 'f2000', fit: null })]);
+  assert.ok(labels.frames[0].fit && labels.frames[0].fit.status === 'checked');
+  assert.ok(!('fit' in labels.frames[1]));
+  assert.equal(labels.schema, 'contribution-v1'); assert.equal(C.TOOL_VERSION, 'pitch-lab-0.2.0');
+});
 console.log(passed + ' tests passed');

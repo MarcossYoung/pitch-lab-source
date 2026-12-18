@@ -93,7 +93,7 @@
       }
       if (k % 6 === 5 || k === times.length - 1) result = S.chooseFrames(candidates, settings);
       const avg = (performance.now() - started) / (k + 1);
-      if (onProgress) onProgress({ k: k + 1, total: times.length, timedOut, picked: result.picked, eta: k >= 9 ? avg * (times.length - k - 1) / 1000 : null, last: performance.now() - t0 });
+      if (onProgress) onProgress({ k: k + 1, total: times.length, timedOut, picked: result.picked, candidates, eta: k >= 9 ? avg * (times.length - k - 1) / 1000 : null, last: performance.now() - t0 });
       await sleep(0);
     }
     result = S.chooseFrames(candidates, settings);

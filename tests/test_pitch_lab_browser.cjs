@@ -211,7 +211,6 @@ const SIZES = [[1366, 768], [1280, 720], [1920, 1080], [1536, 864]];
     // ---- 6 Export: tier 2 (<a download>) first
     await click('#fHandle'); await send('Input.insertText', { text: 'browser test' });
     await click('#fGround'); await send('Input.insertText', { text: 'Synthetic Park' });
-    await click('input[name=fFilmer][value=me]');
     await js('document.activeElement.blur()');
     await noScroll('export'); await shot('export-form');
     await click('#makeZip');

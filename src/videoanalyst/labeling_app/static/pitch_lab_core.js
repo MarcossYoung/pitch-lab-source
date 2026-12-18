@@ -4,6 +4,8 @@
 (function (root) {
   'use strict';
   const Fit = typeof module !== 'undefined' && module.exports ? require('./pitch_lab_fit.js') : root.PitchFit;
+  const I18n = typeof module !== 'undefined' && module.exports ? require('./pitch_lab_i18n.js') : root.PitchI18n;   // English until the page switches language
+  const T_ = (key, p) => I18n.t(key, p);
   const TOOL_VERSION = 'pitch-lab-0.1.0';
   // Placeholder thresholds (spec 3.1 / 3.4: to be set from the owner's leave-one-out errors before launch).
   const T = { spotOnM: 0.75, closeM: 2, farM: 5, nearPx: 15, postAbovePx: 60 };
@@ -11,22 +13,17 @@
   // ---- names: far touchline = touchline A, left end (seen from the camera) = end A. Stored names never change.
   const X_LINES = ['goal_line_a', 'five_m_a', 'twenty_two_a', 'ten_m_a', 'halfway', 'ten_m_b', 'twenty_two_b', 'five_m_b', 'goal_line_b'];
   const Y_LINES = ['touchline_a', 'five_m_touch_a', 'fifteen_m_touch_a', 'fifteen_m_touch_b', 'five_m_touch_b', 'touchline_b'];
-  const X_WORD = { goal_line_a: 'left try line', five_m_a: 'left 5 m line', twenty_two_a: 'left 22', ten_m_a: 'left 10 m line', halfway: 'halfway line',
-    ten_m_b: 'right 10 m line', twenty_two_b: 'right 22', five_m_b: 'right 5 m line', goal_line_b: 'right try line' };
-  const Y_WORD = { touchline_a: 'far touchline', five_m_touch_a: 'far 5 m dashes', fifteen_m_touch_a: 'far 15 m dashes',
-    fifteen_m_touch_b: 'near 15 m dashes', five_m_touch_b: 'near 5 m dashes', touchline_b: 'near touchline' };
-  const POST_WORD = { goal_post_a: 'left goal, far post base', goal_post_b: 'left goal, near post base',
-    goal_post_c: 'right goal, far post base', goal_post_d: 'right goal, near post base' };
-  const POSTS = Object.keys(POST_WORD);
-  function labName(name) {
-    if (POST_WORD[name]) return POST_WORD[name];
+  // The words for these names live in pitch_lab_i18n.js (ln.x.*, ln.y.*, ln.post.*); lang is optional (default: the page language).
+  const POSTS = ['goal_post_a', 'goal_post_b', 'goal_post_c', 'goal_post_d'];
+  function labName(name, lang) {
+    if (POSTS.includes(name)) return I18n.t('ln.post.' + name, null, lang);
     const [x, y] = String(name).split('_x_');
-    return X_WORD[x] && Y_WORD[y] ? X_WORD[x] + ' x ' + Y_WORD[y] : String(name).replace(/_/g, ' ');
+    return X_LINES.includes(x) && Y_LINES.includes(y) ? I18n.t('ln.x.' + x, null, lang) + I18n.t('ln.join', null, lang) + I18n.t('ln.y.' + y, null, lang) : String(name).replace(/_/g, ' ');
   }
   function alias(name) {   // try line x touchline is also "left corner, far side"
     const [x, y] = String(name).split('_x_');
     if (!/^goal_line_/.test(x) || !/^touchline_/.test(y)) return '';
-    return (x.endsWith('_a') ? 'left' : 'right') + ' corner, ' + (y.endsWith('_a') ? 'far' : 'near') + ' side';
+    return I18n.t('al.corner', { lr: I18n.t(x.endsWith('_a') ? 'al.left' : 'al.right'), fn: I18n.t(y.endsWith('_a') ? 'al.far' : 'al.near') });
   }
   const capital = s => s.charAt(0).toUpperCase() + s.slice(1);
   // Every name a contributor can place: the 54 crossings and 4 post bases (no dead-ball corners: in-goal depth unknown).
@@ -34,12 +31,14 @@
   const EASY = new Set([].concat(
     ...['twenty_two_a', 'ten_m_a', 'halfway', 'ten_m_b', 'twenty_two_b'].map(x => ['touchline_a', 'fifteen_m_touch_a', 'fifteen_m_touch_b', 'touchline_b'].map(y => x + '_x_' + y)),
     ['goal_line_a_x_touchline_a', 'goal_line_a_x_touchline_b', 'goal_line_b_x_touchline_a', 'goal_line_b_x_touchline_b'], POSTS));
-  // Filter box: every word must appear in the plain name, the alias or the stored name. Placed names are left out.
+  // Filter box: every word must appear in the plain name (page language or English), the alias or the stored name. Placed names are
+  // left out. Accents do not matter.
+  const plain = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   function filterNames(taken, query, limit) {
-    const words = String(query || '').toLowerCase().split(/[\s_]+/).filter(Boolean), out = [];
+    const words = plain(query || '').split(/[\s_]+/).filter(Boolean), out = [];
     for (const n of LAB_NAMES) {
       if (taken.has(n)) continue;
-      const hay = (labName(n) + ' ' + alias(n) + ' ' + n.replace(/_/g, ' ')).toLowerCase();
+      const hay = plain(labName(n) + ' ' + labName(n, 'en') + ' ' + alias(n) + ' ' + n.replace(/_/g, ' '));
       if (words.every(w => hay.includes(w))) out.push(n);
     }
     if (words.length) out.sort((a, b) => labName(a).length - labName(b).length);
@@ -114,46 +113,44 @@
     const n = points.length, dismissed = ctx.dismissed || new Set(), num = name => points.findIndex(p => p.name === name) + 1;
     const say = (id, text, kind, extra) => Object.assign({ id, text, kind: kind || 'info' }, extra || {});
     if (ctx.pending) {
-      if (ctx.nearIndex) return say('W-FIT-4', 'This is very close to point ' + ctx.nearIndex + '. Did you mean to click the same crossing twice?', 'warn');
-      return say('pending', 'Now click the same crossing on the map (or press Esc to cancel).');
+      if (ctx.nearIndex) return say('W-FIT-4', T_('fb.near', { n: ctx.nearIndex }), 'warn');
+      return say('pending', T_('fb.pending'));
     }
-    if (n === 0) return say('start', 'Click a spot where two painted lines cross.');
+    if (n === 0) return say('start', T_('fb.start'));
     if (n >= 3 && points.every(p => p.name.endsWith('_x_touchline_a')))
-      return say('W-FIT-6', 'Tip: the short dashes 15 m in from the touchline count as a line too. They give you the second line you need.', 'warn');
-    if (n < 4) return say('few', n + ' of 4 points. Keep going: pick crossings spread around the picture.');
-    if (!a.spanning) return say('W-FIT-1', 'These points are all on one line. Add one on a different line, for example the 15 m dashes or a 22.', 'warn');
-    if (a.mirrored) return say('W-FIT-3', 'Your points look mirrored: left and right may be swapped. Left end = the end on your left as seen from the camera. Far touchline = the one away from the camera.', 'warn');
-    if (n === 4) return say('four', '4 points: enough to draw the pitch, but a wrong click would go unnoticed. Add a 5th so the page can check.');
-    if (n === 5) return a.disagree ? say('five-off', 'One of your points disagrees with the others. Add a 6th point and the page can tell you which.', 'warn')
-      : say('five-ok', '5 points agree. Add a 6th to be sure.');
+      return say('W-FIT-6', T_('fb.tip'), 'warn');
+    if (n < 4) return say('few', T_('fb.few', { n }));
+    if (!a.spanning) return say('W-FIT-1', T_('fb.oneline'), 'warn');
+    if (a.mirrored) return say('W-FIT-3', T_('fb.mirror'), 'warn');
+    if (n === 4) return say('four', T_('fb.four'));
+    if (n === 5) return a.disagree ? say('five-off', T_('fb.five.off'), 'warn')
+      : say('five-ok', T_('fb.five.ok'));
     if (ctx.swap && !dismissed.has('swap:' + ctx.swap.from))
-      return say('swap', 'Point ' + num(ctx.swap.from) + ' fits much better as the ' + labName(ctx.swap.to) + '. Did you pick the wrong line?', 'warn', { swap: ctx.swap });
-    if (a.postHigh && !dismissed.has('W-FIT-5:' + a.postHigh)) return say('W-FIT-5', 'Goal posts: click where the post meets the ground, not higher up the post or padding.', 'warn', { point: a.postHigh });
+      return say('swap', T_('fb.swap', { n: num(ctx.swap.from), name: labName(ctx.swap.to) }), 'warn', { swap: ctx.swap });
+    if (a.postHigh && !dismissed.has('W-FIT-5:' + a.postHigh)) return say('W-FIT-5', T_('fb.post'), 'warn', { point: a.postHigh });
     if (a.worst) {
       if (a.farWorst && !dismissed.has('W-FIT-2:' + a.worst))
-        return say('W-FIT-2', 'Point ' + num(a.worst) + ' is far from where your other points put it. The usual cause: a 22 mixed up with a 10 m line, or left and right swapped.', 'warn', { point: a.worst });
-      return say('six-off', 'Check point ' + num(a.worst) + ' (' + labName(a.worst) + '): it is about ' + metres(a.loo[a.worst]) + ' m away from where your other points put it.', 'warn', { point: a.worst });
+        return say('W-FIT-2', T_('fb.far', { n: num(a.worst) }), 'warn', { point: a.worst });
+      return say('six-off', T_('fb.six.off', { n: num(a.worst), name: labName(a.worst), m: metres(a.loo[a.worst]) }), 'warn', { point: a.worst });
     }
-    if (a.disagree) return say('six-off', 'Some of your points disagree. Look again at each crossing in the magnifier.', 'warn');
-    return say('six-ok', 'Good: your ' + n + ' points agree. Press Done, or add more if you like.', 'good');
+    if (a.disagree) return say('six-off', T_('fb.some'), 'warn');
+    return say('six-ok', T_('fb.good', { n }), 'good');
   }
-  const CAVEAT = 'Agreeing points are a good sign, not proof: a point with the wrong name can still agree.';
   // After-frame card and Results text (spec 3.4).
   function gradeText(a, points) {
     const num = name => points.findIndex(p => p.name === name) + 1;
     switch (a.grade) {
-      case 'good': return { title: 'good fit', text: 'Good fit. The drawn lines should sit on the painted lines.' };
-      case 'unchecked': return { title: 'done, unchecked', text: "Done, but unchecked: 4 points can't reveal a wrong click. If the drawn lines look right, it's fine." };
-      case 'probably': return { title: 'probably fine', text: 'Probably fine. Look at the drawn lines: do they match the painted lines?' };
-      case 'check': return { title: 'check this frame', text: a.worst ? 'One point looks off: point ' + num(a.worst) + ' (' + labName(a.worst) + '). The drawn lines will show it.'
-        : 'One point looks off. The drawn lines will show it.' };
+      case 'good': return { title: T_('g.good'), text: T_('gt.good') };
+      case 'unchecked': return { title: T_('g.unchecked'), text: T_('gt.unchecked') };
+      case 'probably': return { title: T_('g.probably'), text: T_('gt.probably') };
+      case 'check': return { title: T_('g.check'), text: a.worst ? T_('gt.check1', { n: num(a.worst), name: labName(a.worst) }) : T_('gt.check0') };
       default: return { title: '', text: '' };
     }
   }
   // Can this frame be finished? {ok, message} with the E-FIT texts.
   function doneCheck(points, a) {
-    if (points.length < 4) return { ok: false, id: 'E-FIT-1', message: 'Place at least 4 points before pressing Done (you have ' + points.length + '), or skip this frame.' };
-    if (!a.spanning) return { ok: false, id: 'E-FIT-2', message: "The pitch can't be drawn from these points: they are all on one line. Add a point on a different line (along and across the pitch)." };
+    if (points.length < 4) return { ok: false, id: 'E-FIT-1', message: T_('dc.few', { n: points.length }) };
+    if (!a.spanning) return { ok: false, id: 'E-FIT-2', message: T_('dc.line') };
     return { ok: true, askFifth: points.length === 4 };
   }
 
@@ -197,6 +194,6 @@
   }
 
   const api = { TOOL_VERSION, T, X_LINES, Y_LINES, POSTS, LAB_NAMES, EASY, labName, alias, capital, filterNames, keyPick, assess, swapHint,
-    feedback, CAVEAT, gradeText, doneCheck, framesWanted, minutesLeft, contributionCode, frameIdFor, buildLabels, buildConsent };
+    feedback, get CAVEAT() { return T_('fb.caveat'); }, gradeText, doneCheck, framesWanted, minutesLeft, contributionCode, frameIdFor, buildLabels, buildConsent };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PitchLabCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

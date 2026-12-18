@@ -11,18 +11,20 @@
 <body class="pl">
 <header id="topBar">
   <strong class="brand">PITCH LAB</strong>
-  <ol id="steps" aria-label="Steps">
-    <li data-step="1">1 Agree</li><li data-step="2">2 Video</li><li data-step="3">3 Frames</li>
-    <li data-step="4">4 Label</li><li data-step="5">5 Check</li><li data-step="6">6 Send</li>
+  <ol id="steps" aria-label="Steps" data-i18n-attr="aria-label:steps.aria">
+    <li data-step="1" data-i18n="step.1">1 Agree</li><li data-step="2" data-i18n="step.2">2 Video</li><li data-step="3" data-i18n="step.3">3 Frames</li>
+    <li data-step="4" data-i18n="step.4">4 Label</li><li data-step="5" data-i18n="step.5">5 Check</li><li data-step="6" data-i18n="step.6">6 Send</li>
   </ol>
   <span class="grow"></span>
   <a id="sourceLink" href="{{SOURCE_URL}}" target="_blank" rel="noopener noreferrer">Source code and credits</a>
-  <button id="helpTop" type="button" title="Help (?)">? Help</button>
+  <button id="langBtn" type="button" title="Switch to Spanish (Español)" aria-label="Language" data-i18n-attr="title:lang.title;aria-label:lang.aria"><span data-l="en" class="on">EN</span> | <span data-l="es">ES</span></button>
+  <button id="helpTop" type="button" title="Help (?)" data-i18n="help.top" data-i18n-attr="title:help.top.title">? Help</button>
 </header>
 
 <main id="screens">
 <!-- Shown until the first screen appears. Plain old JavaScript on purpose: it must run even if the main script cannot. -->
 <div id="bootNote">
+<div id="bootEn">
   <p><strong>Pitch Lab has not started.</strong></p>
   <p>If this message stays, you are seeing a preview (for example inside WhatsApp, Mail or Drive), which cannot run it. <strong>Open it on a computer:</strong></p>
   <ol>
@@ -32,9 +34,26 @@
   </ol>
   <p>It does not work on a phone or iPad.</p>
   <p>If it still does not start, send us a screenshot of this whole window.</p>
-  <pre id="bootError"></pre>
+</div>
+<div id="bootEs" lang="es" hidden>
+  <p><strong>Pitch Lab no se ha iniciado.</strong></p>
+  <p>Si este mensaje no desaparece, estás viendo una vista previa (por ejemplo dentro de WhatsApp, el correo o Drive), que no puede ejecutarlo. <strong>Ábrelo en una computadora:</strong></p>
+  <ol>
+    <li>Guarda el archivo en tu computadora: en WhatsApp, usa Descargar o "Guardar como", no la vista previa.</li>
+    <li>Búscalo en tu carpeta de Descargas.</li>
+    <li>Haz clic derecho sobre él (clic con Control en una Mac), elige Abrir con y luego Safari o Chrome.</li>
+  </ol>
+  <p>No funciona en un celular ni en un iPad.</p>
+  <p>Si aun así no se inicia, envíanos una captura de pantalla de toda esta ventana.</p>
+</div>
+<pre id="bootError"></pre>
 </div>
 <script>
+try {
+  var saved = null; try { saved = localStorage.getItem('pitchlab:lang'); } catch (e) { saved = null; }
+  var es = saved === 'es' || (saved !== 'en' && /^es/i.test(String((navigator.languages && navigator.languages[0]) || navigator.language || '')));
+  if (es) { document.getElementById('bootEn').hidden = true; document.getElementById('bootEs').hidden = false; }
+} catch (e) { /* the English note stays */ }
 window.addEventListener('error', function (ev) {
   var box = document.getElementById('bootError'), note = document.getElementById('bootNote');
   if (!box || !note || note.hidden || !ev.message) return;
@@ -44,56 +63,56 @@ window.addEventListener('error', function (ev) {
 <!-- 1 Welcome + consent -->
 <section id="scrWelcome" class="screen" data-step="1" hidden>
   <div class="body"><div class="card text">
-    <h1>Help us teach a computer to see rugby pitches</h1>
-    <div class="illus"><canvas id="illusA" width="320" height="180" aria-label="Drawing of a pitch seen by a camera"></canvas><span aria-hidden="true">&rarr;</span>
-      <canvas id="illusB" width="320" height="180" aria-label="The same drawing with the pitch lines worked out and drawn on top"></canvas></div>
-    <h2>What you do (about 15 minutes):</h2>
-    <ol class="tight"><li>Pick a match video from your computer. It is NOT uploaded.</li><li>We choose about 12 frames from it.</li>
-      <li>On each frame, click 4 to 6 places where pitch lines cross.</li><li>See the pitch drawn over your video.</li>
-      <li>Download one small zip (about 5-10 MB) and email it to us.</li></ol>
-    <p><strong>What you get:</strong> your frames with the full pitch drawn on them, plus a top-down view of where players stood: the page finds the players for you, you check them, and it shows the distances between them.<br>
+    <h1 data-i18n="w.h1">Help us teach a computer to see rugby pitches</h1>
+    <div class="illus"><canvas id="illusA" width="320" height="180" aria-label="Drawing of a pitch seen by a camera" data-i18n-attr="aria-label:w.illusA.aria"></canvas><span aria-hidden="true">&rarr;</span>
+      <canvas id="illusB" width="320" height="180" aria-label="The same drawing with the pitch lines worked out and drawn on top" data-i18n-attr="aria-label:w.illusB.aria"></canvas></div>
+    <h2 data-i18n="w.h2">What you do (about 15 minutes):</h2>
+    <ol class="tight"><li data-i18n="w.s1">Pick a match video from your computer. It is NOT uploaded.</li><li data-i18n="w.s2">We choose about 12 frames from it.</li>
+      <li data-i18n="w.s3">On each frame, click 4 to 6 places where pitch lines cross.</li><li data-i18n="w.s4">See the pitch drawn over your video.</li>
+      <li data-i18n="w.s5">Download one small zip (about 5-10 MB) and email it to us.</li></ol>
+    <p data-i18n-html="w.get.html"><strong>What you get:</strong> your frames with the full pitch drawn on them, plus a top-down view of where players stood: the page finds the players for you, you check them, and it shows the distances between them.<br>
       <strong>Works for:</strong> rugby union and sevens, filmed from the side of the pitch, on a computer. Not for rugby league or football.</p>
-    <div id="consentText"><p><strong>Thank you for helping!</strong> When you are done, you can email the zip file to <strong>{{SEND_TO}}</strong>. That is all: no forms, no sign-up. Your video stays on your computer, and nothing is sent unless you email it.</p></div>
+    <div id="consentText"><p data-i18n-html="w.consent.html"><strong>Thank you for helping!</strong> When you are done, you can email the zip file to <strong>{{SEND_TO}}</strong>. That is all: no forms, no sign-up. Your video stays on your computer, and nothing is sent unless you email it.</p></div>
   </div></div>
-  <footer class="bar"><span>Your video stays on your computer.</span><span class="grow"></span><span id="startMissing" class="muted" role="status"></span>
-    <button id="startBtn" type="button" class="primary big">Start (Enter)</button></footer>
+  <footer class="bar"><span data-i18n="w.foot">Your video stays on your computer.</span><span class="grow"></span><span id="startMissing" class="muted" role="status"></span>
+    <button id="startBtn" type="button" class="primary big" data-i18n="w.start">Start (Enter)</button></footer>
 </section>
 
 <!-- 2 Load video -->
 <section id="scrLoad" class="screen" data-step="2" hidden>
   <div class="body"><div class="card text">
-    <h1>Choose your match video</h1>
+    <h1 data-i18n="l.h1">Choose your match video</h1>
     <div id="drop" tabindex="-1">
-      <p>Drag a video file here, or <button id="chooseBtn" type="button">Choose a video file...</button></p>
-      <p class="muted">MP4 works best. Large files are fine: nothing is uploaded.</p>
+      <p><span data-i18n="l.drag">Drag a video file here, or</span> <button id="chooseBtn" type="button" data-i18n="l.choose">Choose a video file...</button></p>
+      <p class="muted" data-i18n="l.muted">MP4 works best. Large files are fine: nothing is uploaded.</p>
       <input id="fileInput" type="file" accept="video/*,.mp4,.mov,.m4v,.webm,.mkv" hidden>
     </div>
     <div id="vidInfo" hidden><span id="vidFacts"></span> <span id="vidOk" class="ok"></span><canvas id="vidPreview" width="256" height="144"></canvas></div>
     <div id="vidMsg" role="alert"></div>
-    <details id="vidHelp"><summary>My video will not open</summary>
-      <p><strong>Large files.</strong> Any size is fine. The page reads only the moments it needs, straight from your disk. A two-hour file just takes a little longer to find frames in (up to about 3 minutes).</p>
-      <p><strong>Formats.</strong> MP4 (H.264) opens in every browser. MOV and MKV usually work. Some cameras and iPhones record in HEVC (H.265), which Firefox and some Windows computers cannot show: you hear the sound but see no picture. Camcorder files (.MTS, .M2TS), .AVI and .WMV do not open in browsers.</p>
-      <p><strong>How to convert (free, about 10-30 minutes for a full match):</strong> install HandBrake (handbrake.fr), open your video, choose the preset "Fast 1080p30", make sure the format says MP4, and press Start. Then choose the new file here. You only need part of the match: in HandBrake you can convert just the first half.</p>
-      <p><strong>Next time on an iPhone:</strong> Settings &gt; Camera &gt; Formats &gt; "Most Compatible" records MP4 that opens everywhere.</p>
+    <details id="vidHelp"><summary data-i18n="l.help.sum">My video will not open</summary>
+      <p data-i18n-html="l.help.p1.html"><strong>Large files.</strong> Any size is fine. The page reads only the moments it needs, straight from your disk. A two-hour file just takes a little longer to find frames in (up to about 3 minutes).</p>
+      <p data-i18n-html="l.help.p2.html"><strong>Formats.</strong> MP4 (H.264) opens in every browser. MOV and MKV usually work. Some cameras and iPhones record in HEVC (H.265), which Firefox and some Windows computers cannot show: you hear the sound but see no picture. Camcorder files (.MTS, .M2TS), .AVI and .WMV do not open in browsers.</p>
+      <p data-i18n-html="l.help.p3.html"><strong>How to convert (free, about 10-30 minutes for a full match):</strong> install HandBrake (handbrake.fr), open your video, choose the preset "Fast 1080p30", make sure the format says MP4, and press Start. Then choose the new file here. You only need part of the match: in HandBrake you can convert just the first half.</p>
+      <p data-i18n-html="l.help.p4.html"><strong>Next time on an iPhone:</strong> Settings &gt; Camera &gt; Formats &gt; "Most Compatible" records MP4 that opens everywhere.</p>
     </details>
   </div></div>
-  <footer class="bar"><button id="loadBack" type="button">&lsaquo; Back</button><span class="grow"></span>
-    <button id="findBtn" type="button" class="primary big" disabled>Find frames (Enter)</button></footer>
+  <footer class="bar"><button id="loadBack" type="button" data-i18n="back">&lsaquo; Back</button><span class="grow"></span>
+    <button id="findBtn" type="button" class="primary big" disabled data-i18n="l.find">Find frames (Enter)</button></footer>
 </section>
 
 <!-- 3 Picking frames -->
 <section id="scrPick" class="screen" data-step="3" hidden>
   <div class="body"><div class="card wide">
-    <h1>Finding good frames in your video</h1>
-    <p id="pickProgress" role="status">Starting...</p>
+    <h1 data-i18n="p.h1">Finding good frames in your video</h1>
+    <p id="pickProgress" role="status" data-i18n="p.starting">Starting...</p>
     <progress id="pickBar" max="1" value="0"></progress>
-    <p>Chosen so far (they change as better ones turn up). Click a frame to swap it for another.</p>
+    <p data-i18n="p.chosen">Chosen so far (they change as better ones turn up). Click a frame to swap it for another.</p>
     <div id="thumbs"></div>
-    <p class="muted">We look for frames that are sharp, show plenty of pitch, have no replays or big graphics, and come from different parts of the match so the camera angles differ.</p>
+    <p class="muted" data-i18n="p.muted">We look for frames that are sharp, show plenty of pitch, have no replays or big graphics, and come from different parts of the match so the camera angles differ.</p>
     <div id="pickMsg" role="alert"></div>
   </div></div>
-  <footer class="bar"><button id="pickCancel" type="button">Cancel and choose another video</button><span class="grow"></span>
-    <button id="labelBtn" type="button" class="primary big" disabled>Start labelling (Enter)</button></footer>
+  <footer class="bar"><button id="pickCancel" type="button" data-i18n="p.cancel">Cancel and choose another video</button><span class="grow"></span>
+    <button id="labelBtn" type="button" class="primary big" disabled data-i18n="p.label">Start labelling (Enter)</button></footer>
 </section>
 
 <!-- 4 Label (the owner labeler's layout) -->
@@ -101,153 +120,153 @@ window.addEventListener('error', function (ev) {
   <header id="statusBar">
     <strong id="sbFrame"></strong><span class="sep">|</span><span id="sbHandled"></span><span class="sep">|</span>
     <span id="sbPoints"></span><span class="sep" id="sbLeftSep">|</span><span id="sbLeft"></span>
-    <span class="grow"></span><span id="practiceBadge" class="badge" hidden>PRACTICE: drawn pitch</span>
+    <span class="grow"></span><span id="practiceBadge" class="badge" hidden data-i18n="lb.practice">PRACTICE: drawn pitch</span>
   </header>
   <div id="stage">
     <div id="imagePane">
       <div id="vwrap">
-        <div id="viewport"><div id="stack"><canvas id="image" aria-label="Video frame. Click a place where two painted lines cross to put a marker."></canvas><canvas id="marks" aria-hidden="true"></canvas></div></div>
-        <div id="zoomBar"><button id="zoomOut" type="button" title="Zoom out (-)">-</button><span id="zoomLabel">fit</span><button id="zoomIn" type="button" title="Zoom in (+)">+</button><button id="zoomFit" type="button" title="Fit (0)">Fit</button><button id="zoom100" type="button" title="100% (1)">100%</button></div>
+        <div id="viewport"><div id="stack"><canvas id="image" aria-label="Video frame. Click a place where two painted lines cross to put a marker." data-i18n-attr="aria-label:lb.image.aria"></canvas><canvas id="marks" aria-hidden="true"></canvas></div></div>
+        <div id="zoomBar"><button id="zoomOut" type="button" title="Zoom out (-)" data-i18n-attr="title:lb.zoomOut.title">-</button><span id="zoomLabel">fit</span><button id="zoomIn" type="button" title="Zoom in (+)" data-i18n-attr="title:lb.zoomIn.title">+</button><button id="zoomFit" type="button" title="Fit (0)" data-i18n="lb.fit" data-i18n-attr="title:lb.fit.title">Fit</button><button id="zoom100" type="button" title="100% (1)" data-i18n-attr="title:lb.100.title">100%</button></div>
         <div id="afterCard" role="dialog" aria-labelledby="afterTitle" hidden><p><strong id="afterTitle"></strong><span id="afterMeta" class="muted"></span></p>
           <p id="afterText"></p><p id="afterExtra" class="muted"></p>
-          <div class="actions"><button id="afterFix" type="button">Fix points (E)</button><span class="grow"></span><button id="afterNext" type="button" class="primary">Next frame (Enter)</button></div></div>
-        <div id="skipBox" role="dialog" aria-labelledby="skipTitle" hidden><p><strong id="skipTitle">Skip this frame?</strong> Skipping is fine. A frame you're unsure about is worth less than no frame. Why are you skipping?</p>
-          <div id="skipReasons"></div><input id="skipOther" type="text" placeholder="Anything to add? (optional)" aria-label="Other reason (optional)" hidden>
+          <div class="actions"><button id="afterFix" type="button" data-i18n="lb.afterFix">Fix points (E)</button><span class="grow"></span><button id="afterNext" type="button" class="primary">Next frame (Enter)</button></div></div>
+        <div id="skipBox" role="dialog" aria-labelledby="skipTitle" hidden><p><strong id="skipTitle">Skip this frame?</strong> <span data-i18n="lb.skipMsg">Skipping is fine. A frame you're unsure about is worth less than no frame. Why are you skipping?</span></p>
+          <div id="skipReasons"></div><input id="skipOther" type="text" placeholder="Anything to add? (optional)" aria-label="Other reason (optional)" hidden data-i18n-attr="placeholder:lb.skipOther.ph;aria-label:lb.skipOther.aria">
           <div class="actions"><button id="skipCancel" type="button">Keep labelling</button></div></div>
-        <div id="coach" role="status" hidden><p id="coachText"></p><div class="actions"><button id="coachSkip" type="button">Skip tutorial</button><button id="coachNext" type="button" class="primary">Next</button></div></div>
+        <div id="coach" role="status" hidden><p id="coachText"></p><div class="actions"><button id="coachSkip" type="button" data-i18n="lb.coachSkip">Skip tutorial</button><button id="coachNext" type="button" class="primary">Next</button></div></div>
       </div>
-      <div id="checkBox"><p id="checkMessage" role="status"></p><p id="swapRow" hidden><button id="swapYes" type="button">Rename it</button> <button id="swapNo" type="button">No, it's right</button></p><p id="checkCaveat" class="muted"></p></div>
+      <div id="checkBox"><p id="checkMessage" role="status"></p><p id="swapRow" hidden><button id="swapYes" type="button" data-i18n="lb.swapYes">Rename it</button> <button id="swapNo" type="button" data-i18n="lb.swapNo">No, it's right</button></p><p id="checkCaveat" class="muted"></p></div>
     </div>
-    <aside id="side" aria-label="Magnifier, pitch map and points">
-      <div id="loupeBox"><canvas id="loupe" width="148" height="148" aria-label="4 times magnifier"></canvas>
-        <div class="tip">4x magnifier. The cross marks the exact pixel. Arrow keys move the marker 1 px (Shift: 5 px).</div></div>
+    <aside id="side" aria-label="Magnifier, pitch map and points" data-i18n-attr="aria-label:lb.side.aria">
+      <div id="loupeBox"><canvas id="loupe" width="148" height="148" aria-label="4 times magnifier" data-i18n-attr="aria-label:lb.loupe.aria"></canvas>
+        <div class="tip" data-i18n="lb.loupe.tip">4x magnifier. The cross marks the exact pixel. Arrow keys move the marker 1 px (Shift: 5 px).</div></div>
       <div id="pickBox"><div id="pickHint"></div>
-        <div class="mapHead"><span>FAR TOUCHLINE</span><button id="whichEnd" type="button" class="linkish">Which end is this?</button></div>
-        <svg id="diagram" role="group" aria-label="Top-down pitch, camera at the bottom: click the crossing that matches the marker"></svg>
-        <div class="mapFoot"><span>NEAR TOUCHLINE (camera side)</span><span class="toggle" role="group" aria-label="Which crossings to show"><button id="easyBtn" type="button" aria-pressed="true">Easy crossings</button><button id="allBtn" type="button" aria-pressed="false">All</button></span></div>
+        <div class="mapHead"><span data-i18n="lb.farTouch">FAR TOUCHLINE</span><button id="whichEnd" type="button" class="linkish" data-i18n="lb.whichEnd">Which end is this?</button></div>
+        <svg id="diagram" role="group" aria-label="Top-down pitch, camera at the bottom: click the crossing that matches the marker" data-i18n-attr="aria-label:lb.diagram.aria"></svg>
+        <div class="mapFoot"><span data-i18n="lb.nearTouch">NEAR TOUCHLINE (camera side)</span><span class="toggle" role="group" aria-label="Which crossings to show" data-i18n-attr="aria-label:lb.cross.aria"><button id="easyBtn" type="button" aria-pressed="true" data-i18n="lb.easy">Easy crossings</button><button id="allBtn" type="button" aria-pressed="false" data-i18n="lb.all">All</button></span></div>
         <div id="diagramTip" aria-live="polite"></div>
-        <div id="filterRow"><input id="search" type="text" placeholder="Type a name, Enter picks the first" aria-label="Find a crossing by name" autocomplete="off"><div id="matchList" hidden></div></div></div>
-      <div id="pointsBox"><h2>Points (<span id="count">0</span>)</h2>
+        <div id="filterRow"><input id="search" type="text" placeholder="Type a name, Enter picks the first" aria-label="Find a crossing by name" autocomplete="off" data-i18n-attr="placeholder:lb.search.ph;aria-label:lb.search.aria"><div id="matchList" hidden></div></div></div>
+      <div id="pointsBox"><h2><span data-i18n="lb.points">Points</span> (<span id="count">0</span>)</h2>
         <div id="pointsScroll"><table><tbody id="points"></tbody></table></div></div>
     </aside>
   </div>
   <footer id="actionBar">
-    <button id="undo" type="button" title="Undo (Z or Ctrl+Z)">Undo (Z)</button>
-    <button id="prevBtn" type="button" title="Previous frame (P)">&larr; Prev (P)</button>
-    <button id="nextBtn" type="button" title="Next frame (N)">Next (N) &rarr;</button>
-    <button id="skipBtn" type="button" title="Skip this frame (U)">Skip this frame (U)</button>
-    <button id="swapBtn" type="button" title="Swap in a different frame from near the same time">Swap frame</button>
-    <button id="finishBtn" type="button" hidden>Finish now</button>
-    <button id="practiceEnd" type="button" hidden>End practice</button>
+    <button id="undo" type="button" title="Undo (Z or Ctrl+Z)" data-i18n="lb.undo" data-i18n-attr="title:lb.undo.title">Undo (Z)</button>
+    <button id="prevBtn" type="button" title="Previous frame (P)" data-i18n="lb.prev" data-i18n-attr="title:lb.prev.title">&larr; Prev (P)</button>
+    <button id="nextBtn" type="button" title="Next frame (N)" data-i18n="lb.next" data-i18n-attr="title:lb.next.title">Next (N) &rarr;</button>
+    <button id="skipBtn" type="button" title="Skip this frame (U)" data-i18n="lb.skip" data-i18n-attr="title:lb.skip">Skip this frame (U)</button>
+    <button id="swapBtn" type="button" title="Swap in a different frame from near the same time" data-i18n="lb.swap" data-i18n-attr="title:lb.swap.title">Swap frame</button>
+    <button id="finishBtn" type="button" hidden data-i18n="lb.finish">Finish now</button>
+    <button id="practiceEnd" type="button" hidden data-i18n="lb.practiceEnd">End practice</button>
     <span class="grow"></span>
-    <button id="doneBtn" type="button" class="primary big">Done (Ctrl+Enter)</button>
+    <button id="doneBtn" type="button" class="primary big" data-i18n="lb.done">Done (Ctrl+Enter)</button>
   </footer>
 </section>
 
 <!-- 5 Results -->
 <section id="scrResults" class="screen" data-step="5" hidden>
   <header id="resHead"><strong id="resSummary"></strong><span class="grow"></span>
-    <span id="markTools" class="toggle" role="group" aria-label="Click the frame to">
-      <span class="muted">Click the frame to mark:</span>
-      <button id="toolA" type="button" aria-pressed="true"><i class="chip a"></i>Team A (1)</button>
-      <button id="toolB" type="button" aria-pressed="false"><i class="chip b"></i>Team B (2)</button>
-      <button id="toolRef" type="button" aria-pressed="false"><i class="chip ref"></i>Ref (3)</button>
-      <button id="toolX" type="button" aria-pressed="false">Not a player (4)</button>
-      <button id="toolM" type="button" aria-pressed="false">Measure (M)</button>
-      <button id="markUndo" type="button">Undo (Z)</button><button id="markClear" type="button">Clear</button></span>
+    <span id="markTools" class="toggle" role="group" aria-label="Click the frame to" data-i18n-attr="aria-label:r.mark.aria">
+      <span class="muted" data-i18n="r.mark.lead">Click the frame to mark:</span>
+      <button id="toolA" type="button" aria-pressed="true"><i class="chip a"></i><span data-i18n="r.teamA">Team A (1)</span></button>
+      <button id="toolB" type="button" aria-pressed="false"><i class="chip b"></i><span data-i18n="r.teamB">Team B (2)</span></button>
+      <button id="toolRef" type="button" aria-pressed="false"><i class="chip ref"></i><span data-i18n="r.ref">Ref (3)</span></button>
+      <button id="toolX" type="button" aria-pressed="false" data-i18n="r.notPlayer">Not a player (4)</button>
+      <button id="toolM" type="button" aria-pressed="false" data-i18n="r.measure">Measure (M)</button>
+      <button id="markUndo" type="button" data-i18n="lb.undo">Undo (Z)</button><button id="markClear" type="button" data-i18n="r.clear">Clear</button></span>
     <button id="linesBtn" type="button" aria-pressed="true">Lines: On (V)</button></header>
   <div id="resStage">
-    <div id="resImageWrap"><canvas id="resImage" aria-label="Selected frame with the pitch drawn from your clicks"></canvas><p id="resEmpty" hidden></p></div>
+    <div id="resImageWrap"><canvas id="resImage" aria-label="Selected frame with the pitch drawn from your clicks" data-i18n-attr="aria-label:r.image.aria"></canvas><p id="resEmpty" hidden></p></div>
     <aside id="resSide"><div id="mapBox">
-        <div class="teamRow"><i class="chip a"></i><input id="nameA" type="text" maxlength="60" placeholder="Team A name" aria-label="Team A name"><input id="shirtA" type="color" aria-label="Team A shirt colour" title="Team A shirt colour"><button id="pickA" type="button">Pick shirt</button></div>
-        <div class="teamRow"><i class="chip b"></i><input id="nameB" type="text" maxlength="60" placeholder="Team B name" aria-label="Team B name"><input id="shirtB" type="color" aria-label="Team B shirt colour" title="Team B shirt colour"><button id="pickB" type="button">Pick shirt</button></div>
+        <div class="teamRow"><i class="chip a"></i><input id="nameA" type="text" maxlength="60" placeholder="Team A name" aria-label="Team A name" data-i18n-attr="placeholder:r.nameA.ph;aria-label:r.nameA"><input id="shirtA" type="color" aria-label="Team A shirt colour" title="Team A shirt colour" data-i18n-attr="aria-label:r.shirtA;title:r.shirtA"><button id="pickA" type="button" data-i18n="r.pick">Pick shirt</button></div>
+        <div class="teamRow"><i class="chip b"></i><input id="nameB" type="text" maxlength="60" placeholder="Team B name" aria-label="Team B name" data-i18n-attr="placeholder:r.nameB.ph;aria-label:r.nameB"><input id="shirtB" type="color" aria-label="Team B shirt colour" title="Team B shirt colour" data-i18n-attr="aria-label:r.shirtB;title:r.shirtB"><button id="pickB" type="button" data-i18n="r.pick">Pick shirt</button></div>
         <div class="teamRow"><button id="findPlayers" type="button" class="primary">Find players (F)</button><button id="confirmPlayers" type="button">Players are right (C)</button></div>
         <p id="findMsg" role="status"></p>
-        <div class="mapTop"><h2>Top-down view</h2><button id="gapsBtn" type="button" aria-pressed="false">Gaps: Off</button></div>
-        <canvas id="resMap" width="920" height="660" aria-label="The players and distances you marked, seen from above"></canvas>
+        <div class="mapTop"><h2 data-i18n="r.topdown">Top-down view</h2><button id="gapsBtn" type="button" aria-pressed="false">Gaps: Off</button></div>
+        <canvas id="resMap" width="920" height="660" aria-label="The players and distances you marked, seen from above" data-i18n-attr="aria-label:r.map.aria"></canvas>
         <p id="markHint" role="status"></p><div id="mapStats"></div>
-        <p class="muted small">Assumes a 100 &times; 70 m pitch. A ~ means far from the points you clicked, so only a rough guide.</p></div>
-      <div id="resThumbs" role="listbox" aria-label="Your frames"></div>
-      <p class="muted">&#10003; good fit &nbsp; ! check &nbsp; &ndash; skipped</p>
-      <details><summary>What "good fit" means</summary>
-      <p>The cyan lines are where the page thinks every painted line is, worked out only from your clicks. <strong>Good fit:</strong> the cyan lines sit on top of the painted lines across the whole picture, including lines you did not click. <strong>Check:</strong> a cyan line runs beside a painted line, or crosses it at an angle. That usually means one click is on the wrong crossing or has the wrong name. Small gaps far from the camera are normal.</p></details></aside>
+        <p class="muted small" data-i18n-html="r.small.html">Assumes a 100 &times; 70 m pitch. A ~ means far from the points you clicked, so only a rough guide.</p></div>
+      <div id="resThumbs" role="listbox" aria-label="Your frames" data-i18n-attr="aria-label:r.thumbs.aria"></div>
+      <p class="muted" data-i18n-html="r.legend.html">&#10003; good fit &nbsp; ! check &nbsp; &ndash; skipped</p>
+      <details><summary data-i18n="r.fit.sum">What "good fit" means</summary>
+      <p data-i18n-html="r.fit.p.html">The cyan lines are where the page thinks every painted line is, worked out only from your clicks. <strong>Good fit:</strong> the cyan lines sit on top of the painted lines across the whole picture, including lines you did not click. <strong>Check:</strong> a cyan line runs beside a painted line, or crosses it at an angle. That usually means one click is on the wrong crossing or has the wrong name. Small gaps far from the camera are normal.</p></details></aside>
   </div>
-  <footer class="bar"><button id="resBack" type="button">&lsaquo; Back to labelling</button><button id="resEdit" type="button">Edit this frame (E)</button><span class="muted">P/N: previous/next</span>
-    <button id="resPictures" type="button">Save my pictures</button><span class="grow"></span><button id="resExport" type="button" class="primary big">Send your labels (Enter)</button></footer>
+  <footer class="bar"><button id="resBack" type="button" data-i18n="r.back">&lsaquo; Back to labelling</button><button id="resEdit" type="button" data-i18n="r.edit">Edit this frame (E)</button><span class="muted" data-i18n="r.pn">P/N: previous/next</span>
+    <button id="resPictures" type="button" data-i18n="r.pictures">Save my pictures</button><span class="grow"></span><button id="resExport" type="button" class="primary big" data-i18n="r.export">Send your labels (Enter)</button></footer>
 </section>
 
 <!-- 6 Export -->
 <section id="scrExport" class="screen" data-step="6" hidden>
   <div class="body"><div class="card text" id="exportCard">
     <div id="exportForm">
-      <h1>Send your labels</h1>
-      <p>These frames go in the zip (untick any you'd rather not send):</p>
+      <h1 data-i18n="e.h1">Send your labels</h1>
+      <p data-i18n="e.p">These frames go in the zip (untick any you'd rather not send):</p>
       <div id="exportFrames"></div>
-      <h2>About the match (helps us; all optional)</h2>
+      <h2 data-i18n="e.h2">About the match (helps us; all optional)</h2>
       <div class="formGrid">
-        <label>Your name or nickname <input id="fHandle" type="text" maxlength="80" autocomplete="off"></label>
-        <label>Email for questions <input id="fContact" type="email" maxlength="200" autocomplete="off"></label>
-        <label>Ground / club <input id="fGround" type="text" maxlength="200" autocomplete="off"></label>
-        <label>Match date <input id="fDate" type="date"></label>
-        <span>Pitch size if you know it: length <input id="fLength" type="number" min="1" step="any" class="num"> m, width <input id="fWidth" type="number" min="1" step="any" class="num"> m</span>
+        <label><span data-i18n="e.handle">Your name or nickname</span> <input id="fHandle" type="text" maxlength="80" autocomplete="off"></label>
+        <label><span data-i18n="e.contact">Email for questions</span> <input id="fContact" type="email" maxlength="200" autocomplete="off"></label>
+        <label><span data-i18n="e.ground">Ground / club</span> <input id="fGround" type="text" maxlength="200" autocomplete="off"></label>
+        <label><span data-i18n="e.date">Match date</span> <input id="fDate" type="date"></label>
+        <span><span data-i18n="e.size1">Pitch size if you know it: length</span> <input id="fLength" type="number" min="1" step="any" class="num"> <span data-i18n="e.size2">m, width</span> <input id="fWidth" type="number" min="1" step="any" class="num"> <span data-i18n="e.size3">m</span></span>
       </div>
-      <label class="block"><input type="checkbox" id="fPublish"> You may also show my frames outside the project team (for example in a talk, article or social post).</label>
-      <p>Your contribution code: <strong id="codeText"></strong> <button id="copyCode" type="button">Copy</button> Keep it: you need it to ask for deletion.</p>
-      <details><summary>What's in the zip?</summary><ul id="zipList"></ul></details>
+      <label class="block"><input type="checkbox" id="fPublish"> <span data-i18n="e.publish">You may also show my frames outside the project team (for example in a talk, article or social post).</span></label>
+      <p><span data-i18n="e.code1">Your contribution code:</span> <strong id="codeText"></strong> <button id="copyCode" type="button" data-i18n="copy">Copy</button> <span data-i18n="e.code2">Keep it: you need it to ask for deletion.</span></p>
+      <details><summary data-i18n="e.zip.sum">What's in the zip?</summary><ul id="zipList"></ul></details>
       <p id="exportMsg" role="alert"></p>
     </div>
     <div id="exportDone" hidden>
       <p id="doneLine" class="ok"></p>
-      <p id="saveRow"><a id="saveLink" class="big" href="#" download>Save the zip</a> <button id="saveCapability" type="button" class="primary big" hidden>Save the zip</button></p>
+      <p id="saveRow"><a id="saveLink" class="big" href="#" download>Save the zip</a> <button id="saveCapability" type="button" class="primary big" hidden data-i18n="e.saveCap">Save the zip</button></p>
       <p class="muted" id="saveNote"></p>
-      <p class="muted">Safari on a Mac may unzip the file for you. If you find a folder instead of a .zip, Control-click the folder, choose "Compress", and send that zip.</p>
-      <h2>Last step: email it to us.</h2>
-      <ol class="tight"><li><a id="mailLink" href="#">Open an email</a> (opens your mail app with the address and subject filled in)</li>
-        <li>Attach <span id="zipNameText"></span> from your Downloads folder.</li><li>Send.</li></ol>
-      <p>Or send it to <strong>{{SEND_TO}}</strong> yourself, subject "<span id="subjectText"></span>". <button id="copySubject" type="button">Copy</button></p>
-      <p>Thank you. Every frame from a new ground is a real help: {{GROUNDS_LINE}}</p>
-      <p><button id="noFileBtn" type="button">I didn't get a file</button> <button id="deleteAll" type="button">Delete everything from this browser</button> <span class="muted">(your video file itself is never touched)</span></p>
+      <p class="muted" data-i18n="e.safari">Safari on a Mac may unzip the file for you. If you find a folder instead of a .zip, Control-click the folder, choose "Compress", and send that zip.</p>
+      <h2 data-i18n="e.last">Last step: email it to us.</h2>
+      <ol class="tight"><li><a id="mailLink" href="#" data-i18n="e.mail1">Open an email</a> <span data-i18n="e.mail2">(opens your mail app with the address and subject filled in)</span></li>
+        <li id="attachLine">Attach <span id="zipNameText"></span> from your Downloads folder.</li><li data-i18n="e.send">Send.</li></ol>
+      <p><span id="byHandLine">Or send it to <strong>{{SEND_TO}}</strong> yourself, subject "<span id="subjectText"></span>".</span> <button id="copySubject" type="button" data-i18n="copy">Copy</button></p>
+      <p data-i18n-html="e.thanks.html">Thank you. Every frame from a new ground is a real help: {{GROUNDS_LINE}}</p>
+      <p><button id="noFileBtn" type="button" data-i18n="e.noFile">I didn't get a file</button> <button id="deleteAll" type="button" data-i18n="e.deleteAll">Delete everything from this browser</button> <span class="muted" data-i18n="e.videoSafe">(your video file itself is never touched)</span></p>
       <div id="fallback" hidden>
-        <h2>The zip can't be saved here</h2>
-        <p>This page is not allowed to save files in this window, so the zip option is unavailable here. You can still send everything by hand:</p>
-        <ol class="tight"><li>Open a new email to <strong>{{SEND_TO}}</strong> with the subject above.</li>
-          <li>Press each Copy button below and paste the text into the email, one after another.</li>
-          <li>Save each picture below (right-click it, or Control-click on a Mac, choose "Save image as", keep the file name shown under it) and attach the pictures.</li></ol>
-        <p>Or open this page on a normal browser tab (download the page and open it from your computer), where the zip works.</p>
+        <h2 data-i18n="e.fb.h2">The zip can't be saved here</h2>
+        <p data-i18n="e.fb.p1">This page is not allowed to save files in this window, so the zip option is unavailable here. You can still send everything by hand:</p>
+        <ol class="tight"><li data-i18n-html="e.fb.1.html">Open a new email to <strong>{{SEND_TO}}</strong> with the subject above.</li>
+          <li data-i18n="e.fb.2">Press each Copy button below and paste the text into the email, one after another.</li>
+          <li data-i18n="e.fb.3">Save each picture below (right-click it, or Control-click on a Mac, choose "Save image as", keep the file name shown under it) and attach the pictures.</li></ol>
+        <p data-i18n="e.fb.p2">Or open this page on a normal browser tab (download the page and open it from your computer), where the zip works.</p>
         <div id="fallbackTexts"></div><div id="fallbackImages"></div>
       </div>
     </div>
   </div></div>
-  <footer class="bar"><button id="expBack" type="button">&lsaquo; Back to results</button><button id="expPictures" type="button">Save my pictures</button><span class="grow"></span>
-    <span id="zipSize" class="muted"></span><button id="makeZip" type="button" class="primary big">Download zip (Enter)</button></footer>
+  <footer class="bar"><button id="expBack" type="button" data-i18n="e.back">&lsaquo; Back to results</button><button id="expPictures" type="button" data-i18n="r.pictures">Save my pictures</button><span class="grow"></span>
+    <span id="zipSize" class="muted"></span><button id="makeZip" type="button" class="primary big" data-i18n="e.makeZip">Download zip (Enter)</button></footer>
 </section>
 </main>
 
-<div id="block" hidden><div class="card text"><h1 id="blockTitle"></h1><p id="blockText"></p><button id="blockCopy" type="button">Copy link</button></div></div>
-<div id="smallWin" role="alert" hidden><strong>Your window is a bit small.</strong> Make the browser window bigger (or press F11 for full screen). Nothing is lost.</div>
-<div id="storeWarn" role="alert" hidden><strong>&#9888; Keep this tab open.</strong> This browser won't let the page save your progress, so closing or reloading the tab will lose your clicks. <button id="storeOk" type="button">OK</button></div>
+<div id="block" hidden><div class="card text"><h1 id="blockTitle"></h1><p id="blockText"></p><button id="blockCopy" type="button" data-i18n="blk.copy">Copy link</button></div></div>
+<div id="smallWin" role="alert" hidden data-i18n-html="small.html"><strong>Your window is a bit small.</strong> Make the browser window bigger (or press F11 for full screen). Nothing is lost.</div>
+<div id="storeWarn" role="alert" hidden><span data-i18n-html="store.html"><strong>&#9888; Keep this tab open.</strong> This browser won't let the page save your progress, so closing or reloading the tab will lose your clicks.</span> <button id="storeOk" type="button" data-i18n="ok">OK</button></div>
 
 <dialog id="askDialog" aria-labelledby="askTitle"><h2 id="askTitle"></h2><div id="askBody"></div><div class="actions" id="askActions"></div></dialog>
-<dialog id="helpDialog" aria-labelledby="helpTitle"><h2 id="helpTitle">Help</h2>
-  <h3>Which end is this?</h3>
-  <p>Look at which way the pitch carries on. If the rest of the pitch (halfway, the other 22) is to the <strong>right</strong> of the try line you can see, it is the <strong>left end</strong>. If the pitch carries on to the <strong>left</strong>, it is the <strong>right end</strong>. The camera does not move, so the left end stays the left end even when the camera turns. If you still cannot tell, only click lines you are sure of, such as the halfway line and touchlines. If you can't tell which 22 it is, skip the frame. That's fine.</p>
-  <h3>Pick points that make a box, not a row</h3>
-  <p>You need at least two lines running along the pitch (for example the far touchline and the far 15 m dashes) <strong>and</strong> at least two lines running across it (for example halfway and a 22). You don't need the whole pitch: 4 to 6 crossings anywhere in the picture is enough, as long as they make a box.</p>
-  <p>Click a crossing only if you can see where both lines meet. If a player stands on it, leave it out, unless you can see the lines on both sides and are sure where they meet (then press H after naming it).</p>
-  <p>4 points are enough to draw the pitch, but cannot show a wrong click. From 5 points the page can spot a click that disagrees with the others. With 6 or more it can usually tell you which one.</p>
-  <p>We only use the field of play: the try lines, touchlines, the lines between them, and the goal post bases. Lines behind the try line (the dead-ball line) are not used, because every ground's in-goal area is a different depth. Goal posts: click where the post (or its padding) meets the ground.</p>
-  <h3>Keys</h3>
+<dialog id="helpDialog" aria-labelledby="helpTitle"><h2 id="helpTitle" data-i18n="h.title">Help</h2>
+  <h3 data-i18n="h.h1">Which end is this?</h3>
+  <p data-i18n-html="h.p1.html">Look at which way the pitch carries on. If the rest of the pitch (halfway, the other 22) is to the <strong>right</strong> of the try line you can see, it is the <strong>left end</strong>. If the pitch carries on to the <strong>left</strong>, it is the <strong>right end</strong>. The camera does not move, so the left end stays the left end even when the camera turns. If you still cannot tell, only click lines you are sure of, such as the halfway line and touchlines. If you can't tell which 22 it is, skip the frame. That's fine.</p>
+  <h3 data-i18n="h.h2">Pick points that make a box, not a row</h3>
+  <p data-i18n-html="h.p2.html">You need at least two lines running along the pitch (for example the far touchline and the far 15 m dashes) <strong>and</strong> at least two lines running across it (for example halfway and a 22). You don't need the whole pitch: 4 to 6 crossings anywhere in the picture is enough, as long as they make a box.</p>
+  <p data-i18n="h.p3">Click a crossing only if you can see where both lines meet. If a player stands on it, leave it out, unless you can see the lines on both sides and are sure where they meet (then press H after naming it).</p>
+  <p data-i18n="h.p4">4 points are enough to draw the pitch, but cannot show a wrong click. From 5 points the page can spot a click that disagrees with the others. With 6 or more it can usually tell you which one.</p>
+  <p data-i18n="h.p5">We only use the field of play: the try lines, touchlines, the lines between them, and the goal post bases. Lines behind the try line (the dead-ball line) are not used, because every ground's in-goal area is a different depth. Goal posts: click where the post (or its padding) meets the ground.</p>
+  <h3 data-i18n="h.keys">Keys</h3>
   <table><tbody>
-    <tr><td><kbd>Z</kbd> or <kbd>Ctrl+Z</kbd></td><td>undo</td></tr><tr><td><kbd>Esc</kbd></td><td>cancel the marker that has no name yet</td></tr>
-    <tr><td><kbd>Delete</kbd></td><td>remove the selected point</td></tr><tr><td>Arrow keys</td><td>move the marker 1 px (<kbd>Shift</kbd>: 5 px)</td></tr>
-    <tr><td><kbd>1</kbd>-<kbd>9</kbd> then <kbd>1</kbd>-<kbd>6</kbd></td><td>name the marker: line across (1 = left try line ... 9 = right try line), then line along (1 = far touchline ... 6 = near touchline). The numbers are on the map.</td></tr>
-    <tr><td><kbd>G</kbd> then <kbd>1</kbd>-<kbd>4</kbd></td><td>goal post base: 1 left-far, 2 left-near, 3 right-far, 4 right-near</td></tr>
-    <tr><td><kbd>H</kbd></td><td>hidden by a player, but I'm sure where it is</td></tr>
-    <tr><td><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd> <kbd>1</kbd></td><td>zoom in / out / fit / 100%</td></tr><tr><td>Hold <kbd>Space</kbd> + drag</td><td>move the picture</td></tr>
-    <tr><td><kbd>P</kbd> / <kbd>N</kbd></td><td>previous / next frame</td></tr><tr><td><kbd>U</kbd></td><td>skip this frame</td></tr>
-    <tr><td><kbd>Ctrl+Enter</kbd> (or <kbd>Cmd+Enter</kbd>)</td><td>Done with this frame</td></tr><tr><td><kbd>?</kbd></td><td>this help</td></tr></tbody></table>
-  <p class="muted">Pitch Lab needs you to see the video and point at lines. If that is hard for you, a helper can do the clicking while you identify the lines.</p>
-  <div class="actions"><button id="tutorialAgain" type="button">Show the tutorial again</button><button id="helpClose" type="button" class="primary">Close</button></div></dialog>
+    <tr><td data-i18n-html="h.k1a.html"><kbd>Z</kbd> or <kbd>Ctrl+Z</kbd></td><td data-i18n="h.k1b">undo</td></tr><tr><td><kbd>Esc</kbd></td><td data-i18n="h.k2b">cancel the marker that has no name yet</td></tr>
+    <tr><td data-i18n-html="h.k3a.html"><kbd>Delete</kbd></td><td data-i18n="h.k3b">remove the selected point</td></tr><tr><td data-i18n="h.k4a">Arrow keys</td><td data-i18n-html="h.k4b.html">move the marker 1 px (<kbd>Shift</kbd>: 5 px)</td></tr>
+    <tr><td data-i18n-html="h.k5a.html"><kbd>1</kbd>-<kbd>9</kbd> then <kbd>1</kbd>-<kbd>6</kbd></td><td data-i18n="h.k5b">name the marker: line across (1 = left try line ... 9 = right try line), then line along (1 = far touchline ... 6 = near touchline). The numbers are on the map.</td></tr>
+    <tr><td data-i18n-html="h.k6a.html"><kbd>G</kbd> then <kbd>1</kbd>-<kbd>4</kbd></td><td data-i18n="h.k6b">goal post base: 1 left-far, 2 left-near, 3 right-far, 4 right-near</td></tr>
+    <tr><td><kbd>H</kbd></td><td data-i18n="h.k7b">hidden by a player, but I'm sure where it is</td></tr>
+    <tr><td><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd> <kbd>1</kbd></td><td data-i18n="h.k8b">zoom in / out / fit / 100%</td></tr><tr><td data-i18n-html="h.k9a.html">Hold <kbd>Space</kbd> + drag</td><td data-i18n="h.k9b">move the picture</td></tr>
+    <tr><td><kbd>P</kbd> / <kbd>N</kbd></td><td data-i18n="h.k10b">previous / next frame</td></tr><tr><td><kbd>U</kbd></td><td data-i18n="h.k11b">skip this frame</td></tr>
+    <tr><td data-i18n-html="h.k12a.html"><kbd>Ctrl+Enter</kbd> (or <kbd>Cmd+Enter</kbd>)</td><td data-i18n="h.k12b">Done with this frame</td></tr><tr><td><kbd>?</kbd></td><td data-i18n="h.k13b">this help</td></tr></tbody></table>
+  <p class="muted" data-i18n="h.access">Pitch Lab needs you to see the video and point at lines. If that is hard for you, a helper can do the clicking while you identify the lines.</p>
+  <div class="actions"><button id="tutorialAgain" type="button" data-i18n="h.again">Show the tutorial again</button><button id="helpClose" type="button" class="primary" data-i18n="close">Close</button></div></dialog>
 
 <video id="video" muted playsinline preload="auto" aria-hidden="true" tabindex="-1"></video>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" integrity="{{JSZIP_SRI}}" crossorigin="anonymous" referrerpolicy="no-referrer"></script>

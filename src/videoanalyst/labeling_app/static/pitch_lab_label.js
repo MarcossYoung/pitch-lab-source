@@ -8,13 +8,12 @@
   const SVGNS = 'http://www.w3.org/2000/svg';
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
   const svgEl = (tag, attrs, text) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs || {}) e.setAttribute(k, attrs[k]); if (text !== undefined) e.textContent = text; return e; };
-  const nameOf = PC.labName, cap = PC.capital;
+  const nameOf = n => PC.labName(n), cap = PC.capital;
+  const I18n = root.PitchI18n, tt = (key, p) => I18n.t(key, p);
+  // The skip reasons are DATA (they go into sampler.json in English); only their display is translated.
   const SKIP_REASONS = ["Can't see enough lines", 'Too blurry', 'Replay, close-up or graphics', "Can't tell which lines they are", 'Camera is behind a goal', 'Other'];
-  const COACH = [
-    'This is a frame from your video. Find a spot where two painted lines cross: for example where the halfway line meets the far touchline.',
-    'Click exactly on the middle of the crossing. The magnifier shows where you are. Arrow keys move the marker by one pixel.',
-    'Now click the same crossing on this map. The map is the pitch seen from above, with your camera at the bottom.',
-    'Do this 4 to 6 times, on crossings spread around the picture, not all on one line. Then press Done. Skipping a frame is fine.'];
+  const skipText = r => I18n.t('sk.r.' + SKIP_REASONS.indexOf(r));
+  const WORDS = { 'spot on': 'w.spot', close: 'w.close', 'check this one': 'w.check' };   // per-point words from PitchLabCore are English data
   const COACH_TARGET = ['vwrap', 'loupeBox', 'pickBox', 'doneBtn'];
   let PL = null, f = null, catalogList = [], image = new Image(), size = { width: 1, height: 1 };
   let zoom = 'fit', selected = null, hover = null, armed = null, pending = null, loupeAt = null, keyBuf = null, keyTimer = null, spaceDown = false;
@@ -29,6 +28,12 @@
     catalogList = PC.LAB_NAMES.map(name => ({ name }));
     try { easyOnly = localStorage.getItem('pitchlab:mapAll') !== '1'; } catch (e) { easyOnly = true; }
     buildDiagram(); wire();
+    I18n.onChange(() => {   // language switched: static text is done by PitchI18n; redo what this screen draws itself
+      buildDiagram();
+      if (!f) return;
+      recompute(); renderAll();
+      if (after) renderAfter();
+    });
   }
   // ---- open a frame (index into PL.frames, or the practice frame)
   function open(frame) {
@@ -66,7 +71,7 @@
     zoom = next === 'fit' ? 'fit' : Math.min(8, Math.max(0.1, next));
     const after_ = scale(), w = Math.round(size.width * after_) + 'px', h = Math.round(size.height * after_) + 'px';
     for (const c of [canvas(), marks()]) { c.style.width = w; c.style.height = h; }
-    $('zoomLabel').textContent = zoom === 'fit' ? 'fit (' + Math.round(after_ * 100) + '%)' : Math.round(after_ * 100) + '%';
+    if (zoom === 'fit') I18n.set($('zoomLabel'), 'lb.zoomLabel', { pct: Math.round(after_ * 100) }); else { I18n.set($('zoomLabel'), null); $('zoomLabel').textContent = Math.round(after_ * 100) + '%'; }
     if (anchor) { vp.scrollLeft = (anchor.x + vp.scrollLeft - rect.left) * after_ / before - (anchor.x - rect.left); vp.scrollTop = (anchor.y + vp.scrollTop - rect.top) * after_ / before - (anchor.y - rect.top); }
     drawMarks();
   }
@@ -103,17 +108,17 @@
     f.state.points.forEach((p, i) => {
       const isWorst = p.name === a.worst, isSel = p.name === selected, show = isSel || p.name === hover;
       const colour = isWorst ? '#ff5a6a' : isSel ? '#33d6ff' : p.obstructed ? '#ffa43a' : '#46e07a';
-      let label = String(i + 1) + (p.obstructed ? ' hidden' : '') + (isWorst ? ' check this one' : '');
+      let label = String(i + 1) + (p.obstructed ? tt('mk.hidden') : '') + (isWorst ? tt('mk.check') : '');
       if (show) label += ' ' + nameOf(p.name);
       marker(ctx, p.pixel, k, { colour, ring: isSel || p.obstructed || isWorst, dashed: p.obstructed && !isSel, label });
     });
-    if (pending) marker(ctx, pending.pixel, k, { colour: '#ffe14d', ring: true, dashed: true, label: '? ' + (pending.obstructed ? 'hidden, ' : '') + 'name it on the map' });
+    if (pending) marker(ctx, pending.pixel, k, { colour: '#ffe14d', ring: true, dashed: true, label: '? ' + tt(pending.obstructed ? 'mk.pending.hidden' : 'mk.pending') });
     drawLoupe();
   }
   function drawLoupe() {
     const loupe = $('loupe'), lctx = loupe.getContext('2d'), L = loupe.width, LZ = 4;
     lctx.imageSmoothingEnabled = false; lctx.fillStyle = '#000'; lctx.fillRect(0, 0, L, L);
-    if (!loupeAt || !image.naturalWidth) { lctx.fillStyle = '#c2d0de'; lctx.font = '13px system-ui'; lctx.fillText('Move over the image', 18, L / 2); return; }
+    if (!loupeAt || !image.naturalWidth) { lctx.fillStyle = '#c2d0de'; lctx.font = '13px system-ui'; lctx.fillText(tt('lb.loupe.move'), 18, L / 2); return; }
     const r = LC.loupeRect(loupeAt, L, LZ);
     lctx.drawImage(image, r.sx, r.sy, r.side, r.side, 0, 0, L, L);
     const dot = (p, colour) => { const q = { x: (p.x - r.sx) * LZ, y: (p.y - r.sy) * LZ }; if (q.x < -10 || q.y < -10 || q.x > L + 10 || q.y > L + 10) return; lctx.lineWidth = 3; lctx.strokeStyle = 'rgba(0,0,0,.85)'; lctx.beginPath(); lctx.arc(q.x, q.y, 7, 0, 6.2832); lctx.stroke(); lctx.lineWidth = 1.5; lctx.strokeStyle = colour; lctx.stroke(); };
@@ -138,7 +143,7 @@
       svg.append(svgEl('line', Object.assign({ x1: l.x1, y1: l.y1, x2: l.x2, y2: l.y2, stroke: '#b8d6c8', 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' }, l.dashed ? { 'stroke-dasharray': '4 3' } : {})));
     [0, 5, 22, 40, 50, 60, 78, 95, 100].forEach((x, i) => { const q = P(x, -2.2); text(q.x, q.y, String(i + 1), 3, { fill: '#9fb2c6' }); });
     [0, 5, 15, 55, 65, 70].forEach((y, i) => text(-3.4, y + 1, String(i + 1), 3, { fill: '#9fb2c6' }));
-    text(-7, 35, 'LEFT END', 3.2, { transform: 'rotate(-90 -7 35)' }); text(107, 35, 'RIGHT END', 3.2, { transform: 'rotate(90 107 35)' });
+    text(-7, 35, tt('dg.left'), 3.2, { transform: 'rotate(-90 -7 35)' }); text(107, 35, tt('dg.right'), 3.2, { transform: 'rotate(90 107 35)' });
     for (const cell of lay.cells) {
       if (cell.kind === 'dead_ball') continue;
       const g = svgEl('g', { class: 'cell', tabindex: '0', role: 'button', 'data-name': cell.name, 'aria-label': cap(nameOf(cell.name)) });
@@ -149,14 +154,13 @@
         : svgEl('circle', Object.assign({ cx: at, cy: bt, r: 2.1 }, attr)));
       g.addEventListener('click', () => pick(cell.name));
       g.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.ctrlKey && !ev.metaKey && !after) { ev.preventDefault(); ev.stopPropagation(); pick(cell.name); } });   // Ctrl+Enter stays "Done"; Enter on the after-frame card means Next
-      const tip = () => { $('diagramTip').textContent = cap(nameOf(cell.name)) + (f && pointByName(cell.name) ? ' (placed)' : ''); };
+      const tip = () => { $('diagramTip').textContent = f && pointByName(cell.name) ? tt('dg.placed', { name: cap(nameOf(cell.name)) }) : cap(nameOf(cell.name)); };
       g.addEventListener('pointerenter', tip); g.addEventListener('focus', tip);
-      g.addEventListener('pointerleave', () => { $('diagramTip').textContent = LEGEND; });
+      g.addEventListener('pointerleave', () => { I18n.set($('diagramTip'), 'dg.legend'); });
       svg.append(g);
     }
-    $('diagramTip').textContent = LEGEND;
+    I18n.set($('diagramTip'), 'dg.legend');
   }
-  const LEGEND = 'Dot: line crossing. Diamond: goal post base.';
   function updateDiagram() {
     $('easyBtn').setAttribute('aria-pressed', String(easyOnly)); $('allBtn').setAttribute('aria-pressed', String(!easyOnly));
     for (const g of $('diagram').querySelectorAll('g.cell')) {
@@ -167,24 +171,24 @@
       dot.setAttribute('stroke-width', n === armed ? 3 : p ? 1.4 : 1.6);
       g.setAttribute('aria-pressed', p ? 'true' : 'false');
     }
-    const kb = keyBuf === 'g' ? 'Goal post: now 1-4 (1 left-far, 2 left-near, 3 right-far, 4 right-near).' : keyBuf ? 'Line ' + keyBuf + ' across the pitch. Now 1-6 for the line along it.' : '';
-    $('pickHint').textContent = kb || (pending ? 'Click the crossing on the map that matches the marker.' : armed ? 'Next click on the image places: ' + nameOf(armed) + ' (Esc cancels)' : 'Click the image first, then the same crossing here.');
+    const kb = keyBuf === 'g' ? tt('hint.g') : keyBuf ? tt('hint.col', { n: keyBuf }) : '';
+    $('pickHint').textContent = kb || (pending ? tt('hint.pending') : armed ? tt('hint.armed', { name: nameOf(armed) }) : tt('hint.idle'));
   }
   function renderMatches() {
     const q = $('search').value.trim(), list = $('matchList');
     if (!q) { list.hidden = true; list.replaceChildren(); return; }
     const names = PC.filterNames(new Set(f.state.points.map(p => p.name)), q, 6);
     list.replaceChildren(...names.map(n => { const b = el('button', cap(nameOf(n))); b.type = 'button'; b.onclick = () => { pick(n); $('search').value = ''; renderMatches(); }; return b; }));
-    if (!names.length) list.replaceChildren(el('div', 'No unplaced crossing matches that.', 'muted'));
+    if (!names.length) list.replaceChildren(el('div', tt('mt.none'), 'muted'));
     list.hidden = false;
   }
 
   // ---- placing: click the image first (pending marker), then the name
   function place(name, pixel, obstructed) {
     const at = f.state.points.findIndex(p => p.name === name);
-    if (at >= 0) { notice('"' + cap(nameOf(name)) + '" is already placed (point ' + (at + 1) + '). Delete it first if you want to click it again.', 'warn'); return false; }
+    if (at >= 0) { notice(() => tt('n.already', { name: cap(nameOf(name)), n: at + 1 }), 'warn'); return false; }
     const r = LC.addPoint(f.state, catalogList, name, pixel, size, obstructed);
-    if (!r.ok) { notice(r.error, 'warn'); return false; }
+    if (!r.ok) { notice(() => (/^Choose a crossing/.test(r.error) ? tt('lc.choose') : /outside the image/.test(r.error) ? tt('lc.outside') : tt('n.already', { name: cap(nameOf(name)), n: at + 1 })), 'warn'); return false; }
     if (f.practice) PL.practiceCheck(f, name);
     if (coach === 1 || coach === 2) showCoach(3);
     return true;
@@ -196,11 +200,11 @@
       pending = null; selected = name; changed(); return;
     }
     const p = pointByName(name);
-    if (p) { selected = name; armed = null; loupeAt = p.pixel; notice(cap(nameOf(name)) + ' is already placed. It is selected: Delete removes it, arrow keys move it.', 'warn'); renderAll(); return; }
+    if (p) { selected = name; armed = null; loupeAt = p.pixel; notice(() => tt('n.selected', { name: cap(nameOf(name)) }), 'warn'); renderAll(); return; }
     armed = armed === name ? null : name; renderAll();
   }
   let noticeText = null;
-  function notice(text, kind) { noticeText = text ? { text, kind: kind || 'info' } : null; renderFeedback(); }
+  function notice(text, kind) { noticeText = text ? { text, kind: kind || 'info' } : null; renderFeedback(); }   // text may be a function: redone when the language changes
   function cancelPending() { if (pending || armed || keyBuf) { pending = null; armed = null; resetKey(); notice(''); recompute(); renderAll(); } }
   function resetKey() { keyBuf = null; clearTimeout(keyTimer); }
   function doNudge(act) {
@@ -219,15 +223,15 @@
   // ---- renderers
   function renderPoints() {
     const body = $('points'); body.replaceChildren(); $('count').textContent = String(f.state.points.length);
-    if (!f.state.points.length) { const tr = el('tr'), td = el('td', 'No points yet.', 'muted'); td.colSpan = 5; tr.append(td); body.append(tr); }
+    if (!f.state.points.length) { const tr = el('tr'), td = el('td', tt('pt.none'), 'muted'); td.colSpan = 5; tr.append(td); body.append(tr); }
     f.state.points.forEach((p, i) => {
       const worst = p.name === a.worst, tr = el('tr', undefined, (worst ? 'worst ' : '') + (p.name === selected ? 'selected' : ''));
       const name = el('td', nameOf(p.name), 'name'); name.title = p.name; name.onclick = () => { selected = p.name; armed = null; loupeAt = p.pixel; renderAll(); };
-      const word = a.words[p.name] || '', w = el('td', worst ? 'CHECK THIS ONE' : word, 'word' + (word === 'spot on' ? ' spot' : ''));
-      if (a.loo[p.name] !== undefined && a.loo[p.name] !== null && word) w.title = 'About ' + (Math.round(a.loo[p.name] * 10) / 10).toFixed(1) + ' m from where your other points put it.';
-      const hid = el('button', p.obstructed ? 'hidden' : 'H'); hid.type = 'button'; hid.setAttribute('aria-pressed', String(p.obstructed)); hid.title = 'Hidden by a player, but I am sure where it is (H)';
+      const word = a.words[p.name] || '', w = el('td', worst ? tt('pt.worst') : word ? tt(WORDS[word]) : '', 'word' + (word === 'spot on' ? ' spot' : ''));
+      if (a.loo[p.name] !== undefined && a.loo[p.name] !== null && word) w.title = tt('pt.loo', { m: (Math.round(a.loo[p.name] * 10) / 10).toFixed(1) });
+      const hid = el('button', tt(p.obstructed ? 'pt.hidden' : 'pt.H')); hid.type = 'button'; hid.setAttribute('aria-pressed', String(p.obstructed)); hid.title = tt('pt.hide.title');
       hid.onclick = () => { LC.toggleObstructed(f.state, p.name); changed(); };
-      const del = el('button', 'x'); del.type = 'button'; del.title = 'Delete this point'; del.setAttribute('aria-label', 'Delete point ' + (i + 1));
+      const del = el('button', 'x'); del.type = 'button'; del.title = tt('pt.del.title'); del.setAttribute('aria-label', tt('pt.del.aria', { n: i + 1 }));
       del.onclick = () => { LC.deletePoint(f.state, p.name); if (selected === p.name) selected = null; changed('deletes'); };
       const c1 = el('td'), c2 = el('td'); c1.append(hid); c2.append(del);
       tr.append(el('td', String(i + 1)), name, w, c1, c2); body.append(tr);
@@ -241,28 +245,28 @@
   function renderFeedback() {
     if (!f) return;
     const msg = $('checkMessage'), show = noticeText || fb;
-    msg.textContent = show ? show.text : ''; msg.className = show ? show.kind : '';
+    msg.textContent = show ? (typeof show.text === 'function' ? show.text() : show.text) : ''; msg.className = show ? show.kind : '';
     msg.setAttribute('role', noticeText && noticeText.kind === 'alert' ? 'alert' : 'status');
     $('swapRow').hidden = !(!noticeText && fb && fb.id === 'swap');
     $('checkCaveat').textContent = f.state.points.length >= 5 && a.spanning ? PC.CAVEAT : '';
   }
   function renderBar() {
     const idx = PL.frames.indexOf(f), n = PL.frames.length, handled = PL.frames.filter(x => x.status !== 'todo').length;
-    $('sbFrame').textContent = f.practice ? 'Practice' : 'Frame ' + (idx + 1) + ' of ' + n;
-    $('sbHandled').textContent = f.practice ? 'Right: ' + (PL.practice.right || 0) + ' of 4' : handled + ' of ' + n + ' handled';
+    $('sbFrame').textContent = f.practice ? tt('sb.practice') : tt('sb.frame', { n: idx + 1, total: n });
+    $('sbHandled').textContent = f.practice ? tt('sb.right', { n: PL.practice.right || 0 }) : tt('sb.handled', { n: handled, total: n });
     const k = f.state.points.length;
-    $('sbPoints').textContent = k >= 6 ? k + ' points ✓' : k + ' point' + (k === 1 ? '' : 's') + ' (min 4, aim 6)';
+    $('sbPoints').textContent = k >= 6 ? tt('sb.pts.ok', { n: k }) : I18n.tn('sb.pts', k);
     const showLeft = !f.practice && idx > 0;
     $('sbLeft').hidden = $('sbLeftSep').hidden = !showLeft;
-    if (showLeft) $('sbLeft').textContent = 'about ' + PC.minutesLeft(PL.frames.filter(x => x.status === 'todo').length, PL.frames.filter(x => x.status === 'done').map(x => x.m.active_seconds)) + ' min left';
+    if (showLeft) $('sbLeft').textContent = tt('sb.left', { n: PC.minutesLeft(PL.frames.filter(x => x.status === 'todo').length, PL.frames.filter(x => x.status === 'done').map(x => x.m.active_seconds)) });
   }
   function renderControls() {
     $('undo').disabled = !f.state.undo.length;
     const idx = PL.frames.indexOf(f);
     $('prevBtn').disabled = idx <= 0; $('nextBtn').disabled = idx < 0 || idx >= PL.frames.length - 1;
-    $('swapBtn').disabled = !PL.canSwap(f); $('swapBtn').title = PL.canSwap(f) ? 'Swap in a different frame from near the same time' : PL.swapBlockReason();
+    $('swapBtn').disabled = !PL.canSwap(f); $('swapBtn').title = PL.canSwap(f) ? tt('lb.swap.title') : PL.swapBlockReason();
     $('finishBtn').hidden = f.practice || !PL.frames.some(x => x.status === 'done');
-    $('doneBtn').textContent = f.practice ? 'Check practice (Ctrl+Enter)' : 'Done (Ctrl+Enter)';
+    $('doneBtn').textContent = tt(f.practice ? 'lb.done.practice' : 'lb.done');
   }
   function renderAll() {
     if (!f) return;
@@ -275,13 +279,12 @@
   // ---- Done, after-frame card, skip, navigation
   async function done() {
     if (after) { next(); return; }
-    if (pending) { notice('A marker has no name yet. Click its crossing on the map, or press Esc to cancel it.', 'warn'); return; }
+    if (pending) { notice(() => tt('n.pending'), 'warn'); return; }
     if (f.practice) { PL.endPractice(); return; }
     const d = PC.doneCheck(f.state.points, a);
-    if (!d.ok) { notice(d.message, 'alert'); return; }
+    if (!d.ok) { notice(() => PC.doneCheck(f.state.points, a).message, 'alert'); return; }
     if (d.askFifth) {
-      const r = await PL.ask('Can you add one more point?', ['With 4 points the pitch can always be drawn, even if one click is wrong, so the page cannot check them. A 5th point lets it spot a mistake.'],
-        [['add', 'Add another point (Enter)', true], ['anyway', 'Done anyway']]);
+      const r = await PL.ask(tt('a5.title'), [tt('a5.body')], [['add', tt('a5.add'), true], ['anyway', tt('a5.anyway')]]);
       if (r !== 'anyway') return;
       f.m.done_at_4 = true;
     }
@@ -290,17 +293,20 @@
     PL.frameDone(f, a);
     showAfter();
   }
+  function renderAfter() {   // the words on the after-frame card (also redone when the language changes)
+    const g = PC.gradeText(a, f.state.points), idx = PL.frames.indexOf(f), doneCount = PL.frames.filter(x => x.status === 'done').length;
+    $('afterTitle').textContent = tt('af.title', { sym: a.grade === 'check' ? '!' : '✓', n: idx + 1, grade: g.title });
+    $('afterMeta').textContent = tt('af.meta', { n: f.state.points.length, s: Math.round(f.m.active_seconds) });
+    $('afterText').textContent = g.text + (a.grade === 'check' ? '' : ' ' + tt('af.check'));
+    const avg = PL.frames.filter(x => x.status === 'done').reduce((s, x) => s + x.m.active_seconds, 0) / Math.max(1, doneCount);
+    $('afterExtra').textContent = doneCount % 4 === 0 ? tt('af.extra', { n: doneCount, total: PL.frames.length, avg: avg < 60 ? tt('af.avg.under') : tt('af.avg.min', { n: Math.round(avg / 60) }) }) : '';
+    $('afterNext').textContent = tt(PL.nextTodo(f) ? 'af.next' : 'af.all');
+  }
   function showAfter() {
     after = true; selected = null; armed = null;
-    const g = PC.gradeText(a, f.state.points), idx = PL.frames.indexOf(f), doneCount = PL.frames.filter(x => x.status === 'done').length;
-    $('afterTitle').textContent = (a.grade === 'check' ? '! ' : '✓ ') + 'Frame ' + (idx + 1) + ' done: ' + g.title + ' ';
-    $('afterMeta').textContent = f.state.points.length + ' points · ' + Math.round(f.m.active_seconds) + ' s';
-    $('afterText').textContent = g.text + (a.grade === 'check' ? '' : ' Check the lines far from your clicks too: they should match.');
-    const avg = PL.frames.filter(x => x.status === 'done').reduce((s, x) => s + x.m.active_seconds, 0) / Math.max(1, doneCount);
-    $('afterExtra').textContent = doneCount % 4 === 0 ? doneCount + ' of ' + PL.frames.length + ' done. Your average is ' + (avg < 60 ? 'under a minute' : 'about ' + Math.round(avg / 60) + ' min') + ' per frame.' : '';
+    renderAfter();
     $('afterFix').classList.toggle('primary', a.grade === 'check');
     $('afterNext').classList.toggle('primary', a.grade !== 'check');
-    $('afterNext').textContent = PL.nextTodo(f) ? 'Next frame (Enter)' : 'See all your frames (Enter)';
     $('afterCard').hidden = false; renderAll();
     $(a.grade === 'check' ? 'afterFix' : 'afterNext').focus({ preventScroll: true });
   }
@@ -308,26 +314,26 @@
   function next() { const n = PL.nextTodo(f); if (n) PL.openFrame(n); else PL.show('results'); }
   function showSkip() {
     if (after || f.practice) return;
-    skipping = true; $('skipTitle').textContent = 'Skip this frame?';
+    skipping = true; I18n.set($('skipTitle'), 'sk.title');
     const box = $('skipReasons'); box.replaceChildren(); $('skipOther').hidden = true; $('skipOther').value = '';
-    for (const r of SKIP_REASONS) { const b = el('button', r); b.type = 'button'; b.onclick = () => skipWith(r); box.append(b); }
-    $('skipCancel').textContent = 'Keep labelling'; $('skipBox').hidden = false; box.firstChild.focus({ preventScroll: true });
+    SKIP_REASONS.forEach((r, i) => { const b = I18n.mk('button', 'sk.r.' + i); b.type = 'button'; b.onclick = () => skipWith(r); box.append(b); });
+    I18n.set($('skipCancel'), 'sk.keep'); $('skipBox').hidden = false; box.firstChild.focus({ preventScroll: true });
   }
   function skipWith(reason) {
     pending = null; f.status = 'skipped'; f.skipReason = reason; PL.save();
-    $('skipTitle').textContent = 'Skipped (' + reason + '). That is fine.';
+    I18n.set($('skipTitle'), 'sk.done', { reason: () => skipText(reason) });
     const box = $('skipReasons'); box.replaceChildren();
     if (reason === 'Other') { $('skipOther').hidden = false; $('skipOther').oninput = () => { f.skipOther = $('skipOther').value.slice(0, 300); PL.save(); }; }
-    const sw = el('button', 'Swap in a different frame', 'primary'); sw.type = 'button'; sw.disabled = !PL.canSwap(f); sw.title = PL.canSwap(f) ? '' : PL.swapBlockReason();
+    const sw = I18n.mk('button', 'sk.swap', null, 'primary'); sw.type = 'button'; sw.disabled = !PL.canSwap(f); sw.title = PL.canSwap(f) ? '' : PL.swapBlockReason();
     sw.onclick = () => { $('skipBox').hidden = true; skipping = false; PL.swapFrame(f); };
-    const just = el('button', 'Just skip'); just.type = 'button'; just.onclick = () => { $('skipBox').hidden = true; skipping = false; next(); };
-    box.append(sw, just); $('skipCancel').textContent = 'Undo skip';
+    const just = I18n.mk('button', 'sk.just'); just.type = 'button'; just.onclick = () => { $('skipBox').hidden = true; skipping = false; next(); };
+    box.append(sw, just); I18n.set($('skipCancel'), 'sk.undo');
     renderBar();
   }
   function closeSkip() { if (f.status === 'skipped') { f.status = 'todo'; f.skipReason = ''; PL.save(); } $('skipBox').hidden = true; skipping = false; renderAll(); }
   async function leaveTo(go) {   // E-PT-2: never lose a marker without asking
     if (pending) {
-      const r = await PL.ask('You have a marker without a name.', ['Name it on the map first, or throw it away.'], [['name', 'Name it', true], ['drop', 'Throw it away']]);
+      const r = await PL.ask(tt('lv.title'), [tt('lv.body')], [['name', tt('lv.name'), true], ['drop', tt('lv.drop')]]);
       if (r !== 'drop') return;
       pending = null;
     }
@@ -337,10 +343,10 @@
 
   // ---- tutorial coach marks (first labelled frame; ? shows them again)
   function showCoach(i) {
-    coach = i; $('coachText').textContent = (i + 1) + ' of 4. ' + COACH[i]; $('coach').hidden = false;
+    coach = i; I18n.set($('coachText'), 'coach.n', { i: i + 1, text: () => tt('coach.' + i) }); $('coach').hidden = false;
     document.querySelectorAll('.coachTarget').forEach(e => e.classList.remove('coachTarget'));
     $(COACH_TARGET[i]).classList.add('coachTarget');
-    $('coachNext').textContent = i === 3 ? 'Got it' : 'Next';
+    I18n.set($('coachNext'), i === 3 ? 'coach.got' : 'coach.next');
   }
   function hideCoach() { coach = -1; $('coach').hidden = true; document.querySelectorAll('.coachTarget').forEach(e => e.classList.remove('coachTarget')); }
 
@@ -388,7 +394,7 @@
     clearTimeout(keyTimer);
     if (r.state === 'wait') { keyBuf = r.letter || r.col; keyTimer = setTimeout(() => { resetKey(); updateDiagram(); }, 2500); updateDiagram(); }
     else if (r.state === 'pick') { keyBuf = null; pick(r.name); }
-    else { keyBuf = null; notice('Keys: a digit 1-9 then 1-6 for a crossing, or G then 1-4 for a goal post.', 'warn'); updateDiagram(); }
+    else { keyBuf = null; notice(() => tt('n.keys'), 'warn'); updateDiagram(); }
   }
   function wire() {
     const nearest = (ev, maxPx) => {
@@ -410,7 +416,7 @@
       if (!active() || !d || d.pan || ev.button !== 0 || after || skipping) return;
       if (Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > 4) return;   // a drag, not a click
       const pixel = LC.toNative(ev.clientX, ev.clientY, canvas().getBoundingClientRect(), size.width, size.height);
-      if (!pixel) { notice('That spot is outside the picture.', 'warn'); return; }
+      if (!pixel) { notice(() => tt('n.outside'), 'warn'); return; }
       loupeAt = pixel; notice('');
       if (armed) { const name = armed; armed = null; if (place(name, pixel, false)) { selected = name; changed(); } else renderAll(); return; }
       const near = nearest(ev, 9);

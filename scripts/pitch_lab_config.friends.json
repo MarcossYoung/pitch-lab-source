@@ -16,5 +16,6 @@
  "delete_days": "30",
  "rights_text": "You can ask to see, correct or delete what you sent at any time.",
  "grounds_line": "our model has learned from only 2 grounds so far.",
+ "grounds_line_es": "hasta ahora nuestro modelo solo ha aprendido de 2 canchas.",
  "source_url": "https://github.com/MarcossYoung/pitch-lab-source"
 }

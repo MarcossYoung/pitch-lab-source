@@ -5,6 +5,9 @@
   const $ = id => document.getElementById(id), PC = root.PitchLabCore, LC = root.LabelCore, S = root.PitchSampler;
   const Video = root.PitchVideo, Draw = root.PitchDraw, Label = root.PitchLabel, Fit = root.PitchFit;
   const CFG = root.PITCH_LAB_CONFIG, CATALOG = root.PITCH_LAB_CATALOG;
+  // Words for the screen come from pitch_lab_i18n.js: tt(key, params) in the page language; I18n.set/mk remember the key so a language
+  // switch redoes the text. Data written into the zip is never translated.
+  const I18n = root.PitchI18n, tt = (key, p) => I18n.t(key, p);
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const SCREENS = { welcome: 'scrWelcome', load: 'scrLoad', pick: 'scrPick', label: 'scrLabel', results: 'scrResults', export: 'scrExport' };
@@ -70,38 +73,34 @@
   }
 
   // ---------------------------------------------------------------- 2 Load video
-  const VID_TEXT = {
-    'E-VID-1': ["That doesn't look like a video.", 'Choose a video file such as .mp4, .mov or .mkv.'],
-    'E-VID-2': ["Your browser can't open this video.", 'It may use a format browsers don\'t support (camcorder .MTS, .AVI and .WMV files often don\'t). See "My video will not open" below for a free way to convert it to MP4.'],
-    'E-VID-3': ["We can hear this video but can't see the picture.", 'This usually means it was recorded in HEVC (H.265), which this browser can\'t show. Try it in Safari (on a Mac), Chrome or Edge, or convert it to MP4 (H.264): see "My video will not open".']
-  };
-  function vidMessage(parts, buttons) {
+  const VID_KEY = { 'E-VID-1': 'v.1', 'E-VID-2': 'v.2', 'E-VID-3': 'v.3' };   // v.N.t = title, v.N.b = body
+  function vidMessage(parts, buttons) {   // parts: [key, class, params]; buttons: [key, handler]
     const box = $('vidMsg'); box.replaceChildren();
-    for (const [text, cls] of parts) box.append(el('p', text, cls));
-    for (const [label, fn] of buttons || []) { const b = el('button', label); b.type = 'button'; b.onclick = fn; box.append(b); }
+    for (const [key, cls, p] of parts) box.append(I18n.mk('p', key, p, cls));
+    for (const [key, fn] of buttons || []) { const b = I18n.mk('button', key); b.type = 'button'; b.onclick = fn; box.append(b); }
   }
   const chooseAgain = () => $('fileInput').click();
   const showConvert = () => { $('vidHelp').open = true; $('vidHelp').scrollIntoView({ block: 'nearest' }); };
   async function useFile(file) {
     if (!file) return;
     $('findBtn').disabled = true; $('vidInfo').hidden = true; PL.video.ready = false;
-    vidMessage([['Opening your video (nothing is uploaded)...', 'muted']]);
+    vidMessage([['v.opening', 'muted']]);
     let r;
     try { r = await Video.openVideo($('video'), file); } catch (e) { r = { ok: false, error: 'E-VID-2' }; }
     if (!r.ok) {
-      const [title, body] = VID_TEXT[r.error];
-      vidMessage([[title, 'error'], [body, '']], r.error === 'E-VID-1' ? [['Choose another file', chooseAgain]] : [['Choose another file', chooseAgain], ['Show how to convert', showConvert]]);
+      const k = VID_KEY[r.error];
+      vidMessage([[k + '.t', 'error'], [k + '.b', '']], r.error === 'E-VID-1' ? [['v.another', chooseAgain]] : [['v.another', chooseAgain], ['v.convert', showConvert]]);
       return;
     }
     const i = r.info, h = Math.floor(i.duration / 3600), m = Math.floor(i.duration % 3600 / 60), s = Math.round(i.duration % 60);
     $('vidFacts').textContent = (h ? h + 'h ' + m + 'm' : m ? m + 'm ' + s + 's' : s + ' s') + '  ' + i.width + ' x ' + i.height;
-    $('vidOk').textContent = '✓ Pictures read correctly';
+    I18n.set($('vidOk'), 'v.ok');
     $('vidPreview').getContext('2d').drawImage(r.preview, 0, 0, 256, 144);
     $('vidInfo').hidden = false;
     const warn = [];
-    if (r.warnings.includes('W-VID-1')) warn.push(['⚠ This video is short (' + Math.round(i.duration) + ' s), so we\'ll pick fewer frames (' + PC.framesWanted(i.duration) + '). A full half gives better variety.', 'warn']);
-    if (r.warnings.includes('W-VID-2')) warn.push(['⚠ This video is low resolution (' + i.width + ' x ' + i.height + '). Lines may be hard to see. It still helps if you can make out the lines.', 'warn']);
-    vidMessage(warn, warn.length ? [['Use it anyway', () => $('findBtn').focus()], ['Choose another file', chooseAgain]] : []);
+    if (r.warnings.includes('W-VID-1')) warn.push(['v.short', 'warn', { secs: Math.round(i.duration), n: PC.framesWanted(i.duration) }]);
+    if (r.warnings.includes('W-VID-2')) warn.push(['v.lowres', 'warn', { w: i.width, h: i.height }]);
+    vidMessage(warn, warn.length ? [['v.use', () => $('findBtn').focus()], ['v.another', chooseAgain]] : []);
     PL.video = { ready: true, info: i };
     PL.mark('video_loaded');
     $('findBtn').disabled = false; $('findBtn').focus({ preventScroll: true });
@@ -125,29 +124,30 @@
     for (let i = 0; i < total; i++) {
       const p = list[i], b = el('button', undefined, 'thumb'); b.type = 'button';
       if (p) {
-        const img = el('img'); img.src = p.thumb; img.alt = 'Frame at ' + fmtTime(p.time); b.append(img, el('span', fmtTime(p.time)));
-        if (picking && picking.finished && PL.frames[i]) { b.title = 'Swap this frame for another'; b.onclick = () => PL.swapFrame(PL.frames[i], true); }
+        const img = el('img'); img.src = p.thumb; I18n.setAttr(img, 'alt', 'p.thumb.alt', { time: fmtTime(p.time) }); b.append(img, el('span', fmtTime(p.time)));
+        if (picking && picking.finished && PL.frames[i]) { I18n.setAttr(b, 'title', 'p.thumb.title'); b.onclick = () => PL.swapFrame(PL.frames[i], true); }
         else b.disabled = true;
       } else b.disabled = true;
       box.append(b);
     }
   }
   const fmtTime = t => { const s = Math.round(t); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  const etaText = eta => (eta === null ? tt('p.eta.min') : eta < 60 ? tt('p.eta.s', { n: Math.max(5, Math.round(eta / 5) * 5) }) : tt('p.eta.m', { n: Math.round(eta / 60) }));
   async function startPicking() {
     PL.show('pick');
     const info = PL.video.info, want = PC.framesWanted(info.duration), seed = crypto.getRandomValues(new Uint32Array(1))[0];
     picking = { stop: false, finished: false, warned: false };
-    $('labelBtn').disabled = true; $('pickMsg').replaceChildren(); $('pickBar').value = 0;
+    $('labelBtn').disabled = true; $('pickMsg').replaceChildren(); $('pickBar').value = 0; I18n.set($('pickProgress'), 'p.starting');
     renderThumbs([], want);
     const thumbOf = new Map();
     const out = await Video.pickFrames($('video'), info.duration, want, seed, p => {
       $('pickBar').max = p.total; $('pickBar').value = p.k;
-      $('pickProgress').textContent = 'Looking at moment ' + p.k + ' of ' + p.total + '   ' + (p.eta === null ? 'about a minute left' : p.eta < 60 ? 'about ' + Math.max(5, Math.round(p.eta / 5) * 5) + ' s left' : 'about ' + Math.round(p.eta / 60) + ' min left');
+      I18n.set($('pickProgress'), 'p.progress', { k: p.k, total: p.total, eta: () => etaText(p.eta) });
       if (p.timedOut > 20 && !picking.warned) {
         picking.warned = true;
-        const box = $('pickMsg'); box.replaceChildren(el('p', '⚠ Your video is slow to search (large files on a USB or network drive can be). We found ' + p.picked.length + ' good frames.', 'warn'));
-        const use = el('button', 'Use the ' + p.picked.length + ' frames'); use.type = 'button'; use.onclick = () => { picking.stop = true; };
-        const keep = el('button', 'Keep looking'); keep.type = 'button'; keep.onclick = () => box.replaceChildren();
+        const box = $('pickMsg'); box.replaceChildren(I18n.mk('p', 'p.slow', { n: p.picked.length }, 'warn'));
+        const use = I18n.mk('button', 'p.useN', { n: p.picked.length }); use.type = 'button'; use.onclick = () => { picking.stop = true; };
+        const keep = I18n.mk('button', 'p.keep'); keep.type = 'button'; keep.onclick = () => box.replaceChildren();
         box.append(use, keep);
       }
       renderThumbs(p.picked.map(q => Object.assign({ thumb: thumbOf.get(q.time) }, q)), want);
@@ -157,11 +157,11 @@
     PL.pick = out;
     const n = out.result.picked.length;
     if (!n) {
-      $('pickMsg').replaceChildren(el('p', "We couldn't find any frames showing a pitch.", 'error'), el('p', 'Pitch Lab needs a rugby match filmed from the side, with the pitch lines visible.'));
-      const b = el('button', 'Choose another video'); b.type = 'button'; b.onclick = () => PL.show('load'); $('pickMsg').append(b);
+      $('pickMsg').replaceChildren(I18n.mk('p', 'p.none', null, 'error'), I18n.mk('p', 'p.none2'));
+      const b = I18n.mk('button', 'p.another'); b.type = 'button'; b.onclick = () => PL.show('load'); $('pickMsg').append(b);
       return;
     }
-    $('pickProgress').textContent = 'Saving the chosen frames at full size...';
+    I18n.set($('pickProgress'), 'p.saving');
     PL.frames = []; PL.teams = { A: { name: '', rgb: null }, B: { name: '', rgb: null } };   // a new video is a new match
     for (const p of out.result.picked) {
       const f = await makeFrame(p, thumbOf.get(p.time));
@@ -169,11 +169,11 @@
     }
     picking.finished = true;
     renderThumbs(PL.frames.map(f => ({ thumb: f.thumb, time: f.time })), want);
-    $('pickProgress').textContent = 'Done: ' + PL.frames.length + ' frames chosen' + (out.timedOut ? ' (' + out.timedOut + ' moments were too slow to read and were left out)' : '') + '.';
+    I18n.set($('pickProgress'), out.timedOut ? 'p.done.slow' : 'p.done', { n: PL.frames.length, k: out.timedOut });
     PL.mark('picking_done');
     if (PL.frames.length < 4) {
-      $('pickMsg').replaceChildren(el('p', 'We found only ' + PL.frames.length + ' frames that look like a rugby pitch.', 'warn'), el('p', 'Is this a match filmed from the side? You can label these ' + PL.frames.length + ', or try another video.'));
-      const b = el('button', 'Choose another video'); b.type = 'button'; b.onclick = () => PL.show('load'); $('pickMsg').append(b);
+      $('pickMsg').replaceChildren(I18n.mk('p', 'p.few', { n: PL.frames.length }, 'warn'), I18n.mk('p', 'p.few2', { n: PL.frames.length }));
+      const b = I18n.mk('button', 'p.another'); b.type = 'button'; b.onclick = () => PL.show('load'); $('pickMsg').append(b);
     }
     $('labelBtn').disabled = false; $('labelBtn').focus({ preventScroll: true });
     PL.save(true);
@@ -189,7 +189,7 @@
     $('labelBtn').onclick = async () => {
       if ($('labelBtn').disabled) return;
       if (PL.practice.status === 'not offered') {
-        const r = await PL.ask("Try a 90-second practice on a drawn pitch first?", ['It shows you exactly what to do.'], [['go', 'Practise (Enter)', true], ['skip', "Skip, I'll learn as I go"]]);
+        const r = await PL.ask(tt('pa.title'), [tt('pa.body')], [['go', tt('pa.go'), true], ['skip', tt('pa.skip')]]);
         if (r === 'go') { startPractice(); return; }
         PL.practice.status = 'skipped'; PL.mark('practice_skipped');
       }
@@ -205,7 +205,7 @@
     return S.swapCandidate(PL.pick.result, PL.pick.candidates, i, PL.pick.settings);
   }
   PL.canSwap = f => !!swapOption(f);
-  PL.swapBlockReason = () => PL.video.ready ? 'No more frames to swap in' : 'Swapping needs your video: choose it again on step 2';
+  PL.swapBlockReason = () => tt(PL.video.ready ? 'sw.none' : 'sw.needVideo');
   PL.swapFrame = async (f, fromPicker) => {
     const i = pickedIndex(f), cand = swapOption(f);
     if (!cand) return;
@@ -225,7 +225,7 @@
   PL.frameDone = (f, a) => { f.grade = a.grade; if (!PL.steps.first_frame_done) PL.mark('first_frame_done'); PL.save(); };
   PL.finishNow = async () => {
     const n = PL.frames.filter(f => f.status === 'done').length;
-    const r = await PL.ask('Finish with ' + n + ' frame' + (n === 1 ? '' : 's') + ' done?', ['More frames help more, but ' + n + ' is useful.'], [['keep', 'Keep going'], ['finish', 'Finish now', true]]);
+    const r = await PL.ask(I18n.tn('fin.title', n), [tt('fin.body', { n })], [['keep', tt('fin.keep')], ['finish', tt('fin.finish'), true]]);
     if (r === 'finish') PL.show('results');
   };
 
@@ -244,11 +244,11 @@
     const p = f.state.points.find(q => q.name === name), at = n => Fit.applyH(f.G, [CATALOG[n].pitch.x, CATALOG[n].pitch.y]);
     const want = at(name), d = Math.hypot(want[0] - p.pixel.x, want[1] - p.pixel.y);
     let msg;
-    if (d <= 12) { PL.practice.right++; msg = 'Right: that is the ' + PC.labName(name) + '.'; }
+    if (d <= 12) { PL.practice.right++; msg = tt('pr.right', { name: PC.labName(name) }); }
     else {
       PL.practice.wrong++;
       const near = PC.LAB_NAMES.map(n => [n, at(n)]).map(([n, q]) => [n, Math.hypot(q[0] - p.pixel.x, q[1] - p.pixel.y)]).sort((x, y) => x[1] - y[1])[0];
-      msg = near[1] <= 12 ? 'Close, but that crossing is the ' + PC.labName(near[0]) + '. Look at which line it is on.' : 'That spot is not where two lines cross. Use the magnifier to click the exact middle of a crossing.';
+      msg = near[1] <= 12 ? tt('pr.close', { name: PC.labName(near[0]) }) : tt('pr.miss');
       f.state.points.splice(f.state.points.indexOf(p), 1);
     }
     PL.practice.points.push({ name, right: d <= 12 });
@@ -260,19 +260,19 @@
     clearTimeout(PL.practiceTimer);
     PL.practice.status = PL.practice.right >= 4 ? 'completed' : 'ended early'; PL.mark('practice_done');
     URL.revokeObjectURL(PL.practiceFrame.url); PL.practiceFrame = null;
-    await PL.ask('Practice finished', [PL.practice.right + ' right, ' + PL.practice.wrong + ' to look at again. Now the same on your own frames.'], [['ok', 'Start on my frames (Enter)', true]]);
+    await PL.ask(tt('pr.end.title'), [tt('pr.end.body', { right: PL.practice.right, wrong: PL.practice.wrong })], [['ok', tt('pr.end.go'), true]]);
     PL.openFrame(PL.frames.find(f => f.status === 'todo') || PL.frames[0]);
   };
 
   // ---------------------------------------------------------------- 5 Results
   let resIndex = 0, linesOn = true;
   const gradeOf = f => (f.status === 'done' ? PC.assess(f.state.points, CATALOG) : null);
-  const badge = f => (f.status === 'skipped' ? ['–', 'skipped'] : f.status !== 'done' ? ['·', 'not labelled'] : gradeOf(f).grade === 'check' ? ['!', 'check this frame'] : ['✓', 'good fit']);
+  const badge = f => (f.status === 'skipped' ? ['–', 'b.skipped'] : f.status !== 'done' ? ['·', 'b.notlab'] : gradeOf(f).grade === 'check' ? ['!', 'g.check'] : ['✓', 'g.good']);   // [symbol, text key]
   // ---- players, teams, distances and the top-down view (pitch_lab_players.js, pitch_lab_map.js). Image pixels in f.marks.
   let tool = 'A', pending = null, markNote = '', frameImage = null, gapsOn = false, shirtPick = null;
   const Players = root.PitchPlayers;
-  const TOOL_HINT = { A: 'Click a player to make them Team A, or click at the feet of one that was missed.', B: 'Click a player to make them Team B, or click at the feet of one that was missed.',
-    ref: 'Click the referee or an assistant.', x: 'Click anything that is not a player: a coach, a spectator, a wrong box.', m: 'Click two spots to measure between them.' };
+  const note = key => () => tt(key);   // markNote is a function so it follows the language
+  const noteText = () => (typeof markNote === 'function' ? markNote() : markNote);
   const viewOf = (f, a) => PitchMap.view(a.matrix, f.state.points.map(p => ({ pixel: [p.pixel.x, p.pixel.y], pitch: [CATALOG[p.name].pitch.x, CATALOG[p.name].pitch.y] })));
   const marksOf = (f, a) => PitchMap.measure(viewOf(f, a), f.marks || [], gapsOn);
   function paintFrame(cv, img, f, a, lines, wait) {
@@ -292,7 +292,7 @@
     ctx.restore();
     PitchMap.drawFrame(ctx, marksOf(f, a), s, wait);
   }
-  const teamName = t => (PL.teams[t].name || '').trim() || 'Team ' + t;
+  const teamName = t => (PL.teams[t].name || '').trim() || tt('tm.default', { t });
   const hex2 = rgb => '#' + rgb.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
   function renderTeams() {
     for (const t of ['A', 'B']) {
@@ -309,25 +309,25 @@
     for (const [id, t] of [['toolA', 'A'], ['toolB', 'B'], ['toolRef', 'ref'], ['toolX', 'x'], ['toolM', 'm']]) $(id).setAttribute('aria-pressed', String(tool === t));
     const marks = f.marks || [];
     $('markUndo').disabled = !(f.undo || []).length && !pending; $('markClear').disabled = !marks.length;
-    $('findPlayers').disabled = !!finding || !!detectorBroken; $('findPlayers').textContent = f.detection ? 'Find players again (F)' : 'Find players (F)';
+    $('findPlayers').disabled = !!finding || !!detectorBroken; $('findPlayers').textContent = tt(f.detection ? 'r.find.again' : 'r.find');
     $('confirmPlayers').disabled = !marks.some(k => k.t !== 'm' && k.t !== 'x') || !!f.reviewed || !!finding;
-    $('confirmPlayers').textContent = f.reviewed ? '✓ Players checked' : 'Players are right (C)';
-    $('gapsBtn').textContent = 'Gaps: ' + (gapsOn ? 'On' : 'Off'); $('gapsBtn').setAttribute('aria-pressed', String(gapsOn));
+    $('confirmPlayers').textContent = tt(f.reviewed ? 'r.confirmed' : 'r.confirm');
+    $('gapsBtn').textContent = tt(gapsOn ? 'r.gaps.on' : 'r.gaps.off'); $('gapsBtn').setAttribute('aria-pressed', String(gapsOn));
     renderTeams();
     if (frameImage) paintFrame($('resImage'), frameImage, f, a, linesOn, pending);
     const m = marksOf(f, a), map = $('resMap');
     PitchMap.drawMap(map.getContext('2d'), map.width, map.height, m, Draw.SEGMENTS);
-    $('markHint').textContent = markNote || (shirtPick ? 'Now click the shirt of one ' + teamName(shirtPick) + ' player on the picture.' : pending ? 'Now click the second spot.' : TOOL_HINT[tool]);
+    $('markHint').textContent = noteText() || (shirtPick ? tt('mh.shirt', { team: teamName(shirtPick) }) : pending ? tt('mh.second') : tt('th.' + tool));
     const out = $('mapStats'); out.replaceChildren();
     const unsure = m.players.filter(p => p.team === '?').length;
-    if (unsure) out.append(el('p', unsure + ' marked "?": the shirt colour did not say which team. Choose Team A, Team B or Ref, then click each one.'));
+    if (unsure) out.append(el('p', tt('ms.unsure', { n: unsure })));
     for (const t of ['A', 'B']) {
       const s = m.teams[t], mine = m.players.filter(p => p.team === t);
       if (!mine.length) continue;
       const line = el('p'), head = el('strong', teamName(t) + ' (' + mine.length + '): '); head.style.color = PitchMap.COLOUR[t];
-      line.append(head, document.createTextNode(s ? 'width ' + PitchMap.metres(s.width, s.rough) + ', depth ' + PitchMap.metres(s.depth, s.rough) + ', widest gap ' +
-        PitchMap.metres(s.widest.metres, s.widest.rough) + ' (' + s.widest.a.n + ' to ' + s.widest.b.n + ')' : 'mark one more player to see gaps'));
-      out.append(line, el('p', 'To nearest try line: ' + mine.map(p => p.n + ') ' + PitchMap.metres(p.toTry, p.at.rough)).join(', '), 'muted'));
+      line.append(head, document.createTextNode(s ? tt('ms.team', { w: PitchMap.metres(s.width, s.rough), d: PitchMap.metres(s.depth, s.rough),
+        g: PitchMap.metres(s.widest.metres, s.widest.rough), a: s.widest.a.n, b: s.widest.b.n }) : tt('ms.more')));
+      out.append(line, el('p', tt('ms.try', { list: mine.map(p => p.n + ') ' + PitchMap.metres(p.toTry, p.at.rough)).join(', ') }), 'muted'));
     }
   }
   function setTool(t) { tool = t; pending = null; shirtPick = null; markNote = ''; renderMarks(); }
@@ -364,15 +364,15 @@
       return;
     }
     if (tool === 'm') {
-      if (!viewOf(f, a)(p)) markNote = 'That spot is not on the pitch.';
+      if (!viewOf(f, a)(p)) markNote = note('mk.off');
       else if (!pending) pending = p;
       else { remember(f); marks.push({ t: 'm', p: pending, q: p }); pending = null; }
     } else if (hit) {
       remember(f);
       if (!hit.box && (tool === 'x' || tool === hit.t)) marks.splice(marks.indexOf(hit), 1);   // a hand mark: click again to remove it
       else { hit.t = tool; hit.set = true; }
-    } else if (tool === 'x') markNote = 'Click on the box or dot you want to remove.';
-    else if (!viewOf(f, a)(p)) markNote = 'That spot is not on the pitch. Click where the feet touch the grass.';
+    } else if (tool === 'x') markNote = note('mk.remove');
+    else if (!viewOf(f, a)(p)) markNote = note('mk.feet');
     else { remember(f); marks.push({ t: tool, p }); }
     PL.save(); renderMarks();
   }
@@ -384,31 +384,30 @@
   }
   function confirmPlayers() {
     const f = PL.frames[resIndex]; if (!f || $('mapBox').hidden || $('confirmPlayers').disabled) return;
-    remember(f); f.reviewed = true; markNote = 'Thank you. This frame’s players are now saved as checked by you.';
+    remember(f); f.reviewed = true; markNote = note('cf.note');
     PL.save(); renderMarks();
   }
 
   // ---- "Find players": the model runs in a worker loaded from detector/ beside the page. Nothing leaves the computer.
   let detector = null, finding = null, findSeq = 0, detectorBroken = '';
-  const findMessage = (text, bad) => { const m = $('findMsg'); m.textContent = text; m.className = bad ? 'error' : ''; };
-  const NO_DETECTOR = 'You can still mark players by hand: choose Team A, Team B or Ref, then click at their feet.';
-  const brokenText = () => 'Finding players does not work here (' + detectorBroken + '). ' + NO_DETECTOR;
-  function findFailed(why) {
-    detectorBroken = why; finding = null;
+  const findMessage = (key, p, bad) => { const m = $('findMsg'); I18n.set(m, key, p); m.className = bad ? 'error' : ''; };   // key null clears it
+  const showBroken = () => findMessage('f.broken', { why: () => tt(detectorBroken.key, detectorBroken.p), hint: () => tt('f.manual') }, true);
+  function findFailed(key, p) {   // key: a f.r.* reason
+    detectorBroken = { key, p }; finding = null;
     if (detector) { detector.terminate(); detector = null; }
-    findMessage(brokenText(), true); renderMarks();
+    showBroken(); renderMarks();
   }
   function startDetector() {
     if (detector) return true;
-    if (location.protocol === 'file:') { findFailed('the page was opened from a file on your computer'); return false; }
-    if (!root.Worker || !root.WebAssembly) { findFailed('this browser is too old'); return false; }
-    try { detector = new Worker('detector/worker.js'); } catch (e) { findFailed('the finder could not start'); return false; }
-    detector.onerror = () => findFailed('its files could not be loaded');
+    if (location.protocol === 'file:') { findFailed('f.r.file'); return false; }
+    if (!root.Worker || !root.WebAssembly) { findFailed('f.r.old'); return false; }
+    try { detector = new Worker('detector/worker.js'); } catch (e) { findFailed('f.r.start'); return false; }
+    detector.onerror = () => findFailed('f.r.load');
     detector.onmessage = ev => {
       const d = ev.data;
-      if (d.type === 'progress') { findMessage('Downloading the player finder, once: ' + mb(d.got) + (d.total ? ' of ' + mb(d.total) : '') + '...'); return; }
+      if (d.type === 'progress') { findMessage(d.total ? 'f.dl2' : 'f.dl', { got: mb(d.got), total: d.total ? mb(d.total) : '' }); return; }
       if (!finding || d.id !== finding.id) return;
-      if (d.type === 'error') findFailed('it could not run: ' + d.message.slice(0, 120)); else finding.done(d);
+      if (d.type === 'error') findFailed('f.r.run', { msg: d.message.slice(0, 120) }); else finding.done(d);
     };
     return true;
   }
@@ -416,7 +415,7 @@
     const f = PL.frames[resIndex]; if (!f || f.status !== 'done' || finding || detectorBroken || $('mapBox').hidden) return;
     const a = gradeOf(f); if (!a.matrix || !startDetector()) return;
     const id = ++findSeq, job = finding = { id };
-    findMessage('Finding players...'); renderMarks();
+    findMessage('f.finding'); renderMarks();
     const img = new Image(); img.src = f.url; await img.decode();
     const lb = Players.letterbox(f.width, f.height), c = document.createElement('canvas'); c.width = Players.MODEL.width; c.height = Players.MODEL.height;
     const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.fillStyle = 'rgb(114,114,114)'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, lb.left, lb.top, lb.dw, lb.dh);
@@ -431,7 +430,7 @@
       const fresh = people.filter(x => { const q = Players.feet(x.box); return !kept.some(k => k.t !== 'm' && Math.hypot(k.p[0] - q[0], k.p[1] - q[1]) <= 11 * f.width / 960); })
         .map(x => { const rgb = patchColour(source, Players.torso(x.box)), t = Players.teamOf(rgb, PL.teams); return { t, auto: t, p: Players.feet(x.box), box: x.box, rgb, conf: x.conf, cls: x.cls }; });
       f.marks = kept.concat(fresh); f.reviewed = false; f.detection = { offPitch: found.length - people.length, provider: d.provider, seconds: d.seconds };
-      findMessage(fresh.length ? 'Found ' + fresh.length + ' people on the pitch. It misses some and mixes some up: check them, then press "Players are right".' : 'No players found on this frame. ' + NO_DETECTOR, !fresh.length);
+      if (fresh.length) findMessage('f.found', { n: fresh.length }); else findMessage('f.none', { hint: () => tt('f.manual') }, true);
       if (fresh.length && !PL.teams.A.rgb) shirtPick = 'A'; else if (fresh.length && !PL.teams.B.rgb) shirtPick = 'B';
       PL.save(); renderMarks();
     };
@@ -440,23 +439,23 @@
   function renderResults() {
     const done = PL.frames.filter(f => f.status === 'done'), skipped = PL.frames.filter(f => f.status === 'skipped').length;
     const toCheck = done.filter(f => gradeOf(f).grade === 'check').length;
-    $('resSummary').textContent = 'Results: ' + done.length + ' frame' + (done.length === 1 ? '' : 's') + ' labelled, ' + skipped + ' skipped. ' + (done.length - toCheck) + ' good fit, ' + toCheck + ' to check.';
+    I18n.set($('resSummary'), done.length === 1 ? 'r.sum.one' : 'r.sum.other', { n: done.length, skipped, good: done.length - toCheck, check: toCheck });
     $('resExport').disabled = !done.length; $('resEdit').disabled = !done.length;
     const box = $('resThumbs'); box.replaceChildren();
     if (!PL.frames[resIndex] || PL.frames[resIndex].status !== 'done') resIndex = Math.max(0, PL.frames.findIndex(f => f.status === 'done'));
     PL.frames.forEach((f, i) => {
-      const [sym, word] = badge(f), b = el('button'); b.type = 'button'; b.setAttribute('role', 'option'); b.setAttribute('aria-selected', String(i === resIndex));
-      b.title = 'Frame ' + (i + 1) + ': ' + word; b.setAttribute('aria-label', b.title);
+      const [sym, wordKey] = badge(f), b = el('button'); b.type = 'button'; b.setAttribute('role', 'option'); b.setAttribute('aria-selected', String(i === resIndex));
+      for (const attr of ['title', 'aria-label']) I18n.setAttr(b, attr, 'r.frameTitle', { n: i + 1, word: () => tt(wordKey) });
       const img = el('img'); img.src = f.thumb; img.alt = ''; b.append(img, el('span', sym + ' ' + (i + 1)));
       b.onclick = () => { if (f.status === 'done') { resIndex = i; renderResults(); } else PL.openFrame(f); };
       box.append(b);
     });
-    $('linesBtn').textContent = 'Lines: ' + (linesOn ? 'On' : 'Off') + ' (V)'; $('linesBtn').setAttribute('aria-pressed', String(linesOn));
+    I18n.set($('linesBtn'), linesOn ? 'r.lines.on' : 'r.lines.off'); $('linesBtn').setAttribute('aria-pressed', String(linesOn));
     const f = PL.frames[resIndex], cv = $('resImage');
     pending = null; shirtPick = null; markNote = ''; frameImage = null;
-    findMessage(detectorBroken ? brokenText() : '', !!detectorBroken); renderMarks();
+    if (detectorBroken) showBroken(); else findMessage(null); renderMarks();
     $('resEmpty').hidden = !!done.length; cv.hidden = !done.length;
-    if (!done.length) { $('resEmpty').textContent = 'No frames labelled yet. Label at least one frame to see the pitch drawn on it.'; return; }
+    if (!done.length) { I18n.set($('resEmpty'), 'r.empty'); return; }
     const img = new Image();
     img.onload = () => {
       if (PL.frames[resIndex] !== f) return;   // stepped on while this picture was loading
@@ -470,7 +469,7 @@
     const toCheck = PL.frames.filter(f => f.status === 'done' && gradeOf(f).grade === 'check');
     if (toCheck.length && !checkPromptShown) {
       checkPromptShown = true;
-      const r = await PL.ask(toCheck.length + ' frame' + (toCheck.length === 1 ? '' : 's') + ' may have a wrong click.', ['Fixing it takes about 30 seconds.'], [['fix', 'Fix it'], ['send', 'Send as it is', true]]);
+      const r = await PL.ask(I18n.tn('tx.title', toCheck.length), [tt('tx.body')], [['fix', tt('tx.fix')], ['send', tt('tx.send'), true]]);
       if (r === 'fix') { PL.openFrame(toCheck[0]); return; }
       if (r !== 'send') return;
     }
@@ -504,18 +503,17 @@
     for (const f of exportable()) {
       const lab = el('label'), cb = el('input'); cb.type = 'checkbox'; cb.checked = f.exportIt; cb.onchange = () => { f.exportIt = cb.checked; exportState(); PL.save(); };
       const img = el('img'); img.src = f.thumb; img.alt = '';
-      lab.append(cb, img, el('span', 'Frame ' + (PL.frames.indexOf(f) + 1) + ' (' + fmtTime(f.time) + ')')); box.append(lab);
+      lab.append(cb, img, I18n.mk('span', 'e.frame', { n: PL.frames.indexOf(f) + 1, time: fmtTime(f.time) })); box.append(lab);
     }
-    $('zipList').replaceChildren(...['frames/f<time in ms>.jpg: one picture per ticked frame', 'labels.json: your clicks (positions and line names)',
-      'consent.json: the details you typed above', 'players.json: the players you marked or the page found, their teams and which you checked (only if you used this)', 'sampler.json: how the frames were chosen, and simple session facts (timings, video length, browser)'].map(t => el('li', t)));
+    $('zipList').replaceChildren(...[1, 2, 3, 4, 5].map(n => I18n.mk('li', 'zip.' + n)));
     exportState();
   }
   function exportState() {
     const n = exportable().filter(f => f.exportIt).length, bytes = exportable().filter(f => f.exportIt).reduce((s, f) => s + f.blob.size, 0) + 20000;
     $('makeZip').disabled = !n;
-    $('exportMsg').textContent = n ? '' : 'Tick at least one frame to make a zip.';
-    $('zipSize').textContent = n ? 'about ' + mb(bytes) : '';
-    if (bytes > 20 * 1048576) $('exportMsg').textContent = 'This zip is ' + Math.round(bytes / 1048576) + ' MB, which some email services refuse (the limit is often 20-25 MB). Untick a few frames, or send it through a file-sharing link.';
+    I18n.set($('exportMsg'), n ? null : 'e.tick');
+    I18n.set($('zipSize'), n ? 'e.zipSize' : null, { size: mb(bytes) });
+    if (bytes > 20 * 1048576) I18n.set($('exportMsg'), 'e.big', { mb: Math.round(bytes / 1048576) });
   }
   const form = () => ({ handle: $('fHandle').value, contact: $('fContact').value, ground: $('fGround').value, date: $('fDate').value,
     filmer: (document.querySelector('input[name=fFilmer]:checked') || {}).value || '', length: $('fLength').value, width: $('fWidth').value,
@@ -552,14 +550,14 @@
           picking_seconds: pk.seconds || null, seeks_timed_out: pk.timedOut || 0 } : null,
         environment: { browser: browserName(), window: [innerWidth, innerHeight], device_pixel_ratio: devicePixelRatio },
         frames_unticked_at_export: exportable().filter(f => !f.exportIt).length,
-        consent_record: { text_version: CFG.consentVersion, text_sha256: await sha256Text($('consentText').textContent), boxes: PL.consent ? { filmed: true, agree: true, adult: true } : null,
+        consent_record: { text_version: CFG.consentVersion, text_sha256: await sha256Text(PL.consentEn), boxes: PL.consent ? { filmed: true, agree: true, adult: true } : null,
           level: fm.level || null, contribution_code: PL.code } } };
   }
   async function makeZip() {
     if ($('makeZip').disabled) return;
     const getDl = downloadsCapability();   // asked from this click; resolves null quickly when absent
     const sent = exportable().filter(f => f.exportIt), fm = form();
-    $('makeZip').disabled = true; $('exportMsg').textContent = 'Making the zip...';
+    $('makeZip').disabled = true; I18n.set($('exportMsg'), 'e.making');
     try {
       if (!root.JSZip) throw new Error('JSZip missing');
       const zip = new root.JSZip(), frames = [];
@@ -579,7 +577,7 @@
       PL.mark('export');
       await offerZip(await getDl);
     } catch (e) {
-      $('exportMsg').replaceChildren(el('strong', "We couldn't build the zip. "), document.createTextNode('Close other tabs and try again. If it keeps failing, untick some frames and send two smaller zips.'));
+      $('exportMsg').replaceChildren(I18n.mk('strong', 'e.fail1'), I18n.mk('span', 'e.fail2'));
     } finally { $('makeZip').disabled = false; }
   }
   // Tier 1: the platform's downloads capability (claude.use, when this page runs as a claude.ai artifact).
@@ -592,29 +590,32 @@
     } catch (e) { return Promise.resolve(null); }
   }
   let zipUrl = null;
+  function setMailLink(name, subject) {   // the subject is an identifier and stays English; the body follows the page language
+    $('mailLink').href = 'mailto:' + (CFG.sendTo.includes('@') ? encodeURIComponent(CFG.sendTo) : '') + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(tt('e.mailBody', { name }));
+  }
   async function offerZip(dl) {
-    $('exportForm').hidden = true; $('exportDone').hidden = false; $('makeZip').hidden = true; $('exportMsg').textContent = '';
+    $('exportForm').hidden = true; $('exportDone').hidden = false; $('makeZip').hidden = true; I18n.set($('exportMsg'), null);
     const name = PL.zip.name, size = mb(PL.zip.blob.size), subject = 'Pitch Lab ' + PL.code;
-    $('doneLine').textContent = 'Your zip is ready: ' + name + ' (' + size + '). Save it, then email it to us.';
-    $('zipNameText').textContent = name; $('subjectText').textContent = subject;
-    $('mailLink').href = 'mailto:' + (CFG.sendTo.includes('@') ? encodeURIComponent(CFG.sendTo) : '') + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent('Hello, my Pitch Lab zip ' + name + ' is attached.');
+    I18n.set($('doneLine'), 'e.ready', { name, size });
+    I18n.set($('attachLine'), 'e.attach', { name }); I18n.set($('byHandLine'), 'e.byhand.html', { subject }, true);
+    setMailLink(name, subject);
     if (zipUrl) URL.revokeObjectURL(zipUrl);
     zipUrl = URL.createObjectURL(PL.zip.blob);   // Tier 2: an ordinary <a download> link (works from disk and on normal hosting)
-    const link = $('saveLink'); link.href = zipUrl; link.download = name; link.textContent = dl ? 'or use this link' : 'Save the zip (' + size + ')';
-    link.className = dl ? '' : 'big'; link.onclick = () => { $('doneLine').textContent = '✓ Downloaded: ' + name + ' (' + size + '), in your Downloads folder.'; };
+    const link = $('saveLink'); link.href = zipUrl; link.download = name; I18n.set(link, dl ? 'e.link.or' : 'e.link.save', { size });
+    link.className = dl ? '' : 'big'; link.onclick = () => { I18n.set($('doneLine'), 'e.downloaded', { name, size }); };
     $('saveCapability').hidden = !dl;
     $('saveCapability').onclick = async () => {
       try {
         await dl.save({ filename: name, data: PL.zip.blob });
-        $('doneLine').textContent = '✓ Downloaded: ' + name + ' (' + size + '), in your Downloads folder.'; $('saveNote').textContent = '';
+        I18n.set($('doneLine'), 'e.downloaded', { name, size }); I18n.set($('saveNote'), null);
       } catch (e) {
         const code = e && e.code;
-        if (code === 'declined') $('saveNote').textContent = 'You said no to saving. Press "Save the zip" again when you are ready.';
-        else if (code === 'rate_limited') $('saveNote').textContent = 'A save is already waiting for your answer. Wait a moment, then try again.';
-        else { $('saveCapability').hidden = true; link.textContent = 'Save the zip (' + size + ')'; link.className = 'big'; $('saveNote').textContent = 'Saving through this page is unavailable here; use the link, or the steps below.'; showFallback(); }
+        if (code === 'declined') I18n.set($('saveNote'), 'e.declined');
+        else if (code === 'rate_limited') I18n.set($('saveNote'), 'e.rate');
+        else { $('saveCapability').hidden = true; I18n.set(link, 'e.link.save', { size }); link.className = 'big'; I18n.set($('saveNote'), 'e.unavail'); showFallback(); }
       }
     };
-    $('saveNote').textContent = 'Nothing is sent anywhere: the zip is only saved on your computer.';
+    I18n.set($('saveNote'), 'e.nothingSent');
     const framed = (() => { try { return root.self !== root.top; } catch (e) { return true; } })();
     if (framed && !dl) showFallback();   // inside a frame that cannot hand over files, the link may do nothing: offer tier 3 at once
     (dl ? $('saveCapability') : link).focus({ preventScroll: true });
@@ -626,7 +627,7 @@
     const texts = $('fallbackTexts'); texts.replaceChildren();
     for (const [file, data] of [['labels.json', ex.labels], ['consent.json', ex.consent], ['sampler.json', ex.sampler]]) {
       const ta = el('textarea'); ta.readOnly = true; ta.value = JSON.stringify(data); ta.setAttribute('aria-label', file);
-      const b = el('button', 'Copy ' + file); b.type = 'button'; b.onclick = () => copyText(ta.value, b, ta);
+      const b = I18n.mk('button', 'copy.file', { file }); b.type = 'button'; b.onclick = () => copyText(ta.value, b, ta);
       texts.append(el('h3', file), ta, b);
     }
     const imgs = $('fallbackImages'); imgs.replaceChildren();
@@ -637,7 +638,7 @@
     try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
       try { if (area) { area.focus(); area.select(); } ok = document.execCommand('copy'); } catch (e2) { ok = false; }
     }
-    if (button) { const was = button.textContent; button.textContent = ok ? 'Copied' : 'Select the text and press Ctrl+C (Cmd+C on a Mac)'; setTimeout(() => { button.textContent = was; }, 2500); }
+    if (button) { const back = I18n.hold(button); I18n.set(button, ok ? 'copy.done' : 'copy.manual'); setTimeout(back, 2500); }
   }
   // "Save my pictures": PNGs with the drawn pitch, for the contributor to keep (offered with the same save tiers).
   async function savePictures() {
@@ -656,9 +657,9 @@
       }
     }
     const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/zip' }), dl = await dlp, name = 'pitch-lab-my-frames.zip';
-    const holder = el('p'), link = el('a', 'Save ' + name + ' (' + mb(blob.size) + ')', 'big'); link.href = URL.createObjectURL(blob); link.download = name; holder.append(link);
-    if (dl) { const b = el('button', 'Save ' + name, 'primary'); b.type = 'button'; b.onclick = () => dl.save({ filename: name, data: blob }).catch(() => {}); holder.prepend(b, document.createTextNode(' ')); link.textContent = 'or use this link'; link.className = ''; }
-    await PL.ask('Your pictures are ready', ['Your frames with the pitch drawn on them, as pictures to keep. If nothing saves, right-click (Control-click on a Mac) a frame on the Results screen and choose "Save image as".'], [['ok', 'Close', true]], holder);
+    const holder = el('p'), link = el('a', tt('pic.save', { name, size: mb(blob.size) }), 'big'); link.href = URL.createObjectURL(blob); link.download = name; holder.append(link);
+    if (dl) { const b = el('button', tt('pic.btn', { name }), 'primary'); b.type = 'button'; b.onclick = () => dl.save({ filename: name, data: blob }).catch(() => {}); holder.prepend(b, document.createTextNode(' ')); link.textContent = tt('e.link.or'); link.className = ''; }
+    await PL.ask(tt('pic.title'), [tt('pic.body')], [['ok', tt('close'), true]], holder);
   }
   function wireExport() {
     $('expBack').onclick = () => PL.show('results');
@@ -667,11 +668,11 @@
     $('copySubject').onclick = () => copyText('Pitch Lab ' + PL.code, $('copySubject'));
     $('noFileBtn').onclick = showFallback;
     $('deleteAll').onclick = async () => {
-      const r = await PL.ask('Delete your frames and clicks from this browser?', ['Your video file is not touched. A zip you already downloaded is not affected.'], [['cancel', 'Cancel', true], ['delete', 'Delete']]);
+      const r = await PL.ask(tt('d.title'), [tt('d.body')], [['cancel', tt('cancel'), true], ['delete', tt('d.delete')]]);
       if (r !== 'delete') return;
       await Store.clear(); for (const f of PL.frames) URL.revokeObjectURL(f.url);
       PL.frames = []; PL.teams = { A: { name: '', rgb: null }, B: { name: '', rgb: null } }; PL.pick = null; PL.code = null; PL.zip = null; PL.skipLog = []; PL.reached = 1;
-      $('doneLine').textContent = 'Deleted.'; await PL.ask('Deleted.', ['Everything Pitch Lab kept in this browser is gone.'], [['ok', 'OK', true]]);
+      I18n.set($('doneLine'), 'd.done'); await PL.ask(tt('d.done'), [tt('d.done2')], [['ok', tt('ok'), true]]);
       PL.show('welcome');
     };
     for (const id of ['fHandle', 'fContact', 'fGround', 'fDate', 'fLength', 'fWidth']) $(id).addEventListener('input', () => PL.save());
@@ -710,8 +711,7 @@
     const s = await Store.get('session');
     if (!s || !s.frames || !s.frames.length) return false;
     const done = s.frames.filter(f => f.status === 'done').length;
-    const r = await PL.ask('Welcome back.', ['You have ' + done + ' of ' + s.frames.length + ' frames done from your earlier video.', 'Start over deletes the saved frames and clicks from this browser.'],
-      [['go', 'Continue', true], ['over', 'Start over']]);
+    const r = await PL.ask(tt('rs.title'), [tt('rs.l1', { done, total: s.frames.length }), tt('rs.l2')], [['go', tt('rs.go'), true], ['over', tt('rs.over')]]);
     if (r !== 'go') { await Store.clear(); return false; }
     const frames = [];
     for (const m of s.frames) {
@@ -733,8 +733,8 @@
     const missing = !(root.HTMLCanvasElement && HTMLCanvasElement.prototype.toBlob) || !(root.crypto && crypto.getRandomValues && crypto.subtle) || !root.Blob || !root.File || !root.HTMLDialogElement;
     const touchOnly = root.matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
     if (missing || touchOnly || innerWidth < 1024 || innerHeight < 640) {
-      $('blockTitle').textContent = missing ? 'This browser is too old for Pitch Lab.' : 'Pitch Lab needs a computer.';
-      $('blockText').textContent = missing ? 'Please use a current version of Chrome, Edge, Firefox or Safari.' : 'Please open this link on a laptop or desktop with a mouse or trackpad. Clicking pitch lines accurately is not possible on a phone.';
+      I18n.set($('blockTitle'), missing ? 'blk.old.t' : 'blk.pc.t');
+      I18n.set($('blockText'), missing ? 'blk.old.p' : 'blk.pc.p');
       $('block').hidden = false; $('blockCopy').onclick = () => copyText(location.href, $('blockCopy'));
       return false;
     }
@@ -763,6 +763,9 @@
     if (LC.pageScrollKey({ key: ev.key, code: ev.code, targetTag: t.tagName, targetType: t.type, inScroller: !!(t.closest && t.closest('.body,#resSide,dialog')) })) ev.preventDefault();
   }
   async function start() {
+    PL.consentEn = $('consentText').textContent;   // the consent text as written (English): its hash goes into sampler.json whatever language is shown
+    I18n.init({ sendTo: CFG.sendTo, groundsLine: CFG.groundsLine, groundsLineEs: CFG.groundsLineEs });   // picks the language, wires the EN | ES button
+    I18n.onChange(() => { if (PL.screen === 'results') renderMarks(); if (PL.zip && PL.code) setMailLink(PL.zip.name, 'Pitch Lab ' + PL.code); });   // the Results words that are drawn by hand; the rest follows its keys
     if (!checks()) return;
     Label.init(PL);
     wireWelcome(); wireLoad(); wirePick(); wireResults(); wireExport();

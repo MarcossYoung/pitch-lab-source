@@ -22,8 +22,8 @@ JSZIP = STATIC / "vendor" / "jszip-3.10.1.min.js"
 # sha384 of the npm jszip@3.10.1 dist/jszip.min.js vendored above (cdnjs serves the npm build; if it ever differs the
 # browser refuses the CDN copy and the inlined one is used).
 JSZIP_SRI = "sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG"
-# Load order matters: config and catalog globals, LabelCore, sampler, fit, contributor rules, drawing, video, label, app.
-SCRIPTS = ["core.js", "sampler.js", "pitch_lab_fit.js", "pitch_lab_core.js", "pitch_lab_draw.js", "pitch_lab_players.js", "pitch_lab_map.js",
+# Load order matters: config and catalog globals, LabelCore, sampler, fit, words (EN/ES), contributor rules, drawing, video, label, app.
+SCRIPTS = ["core.js", "sampler.js", "pitch_lab_fit.js", "pitch_lab_i18n.js", "pitch_lab_core.js", "pitch_lab_draw.js", "pitch_lab_players.js", "pitch_lab_map.js",
            "pitch_lab_video.js",
            "pitch_lab_label.js", "pitch_lab_app.js"]
 STYLES = ["style.css", "pitch_lab.css"]
@@ -68,7 +68,8 @@ def build(out=DEFAULT_OUT, config_path=DEFAULT_CONFIG):
     style = "\n".join((STATIC / name).read_text(encoding="utf-8") for name in STYLES)
     if "</style" in style.lower():
         raise SystemExit("CSS contains '</style'")
-    js_config = {"sendTo": config["send_to"], "consentVersion": config["consent_version"]}
+    js_config = {"sendTo": config["send_to"], "consentVersion": config["consent_version"], "groundsLine": config["grounds_line"],
+                 "groundsLineEs": config.get("grounds_line_es", "")}   # the Spanish page uses grounds_line_es when the config has it
     scripts = [f"window.PITCH_LAB_CONFIG={json_for_script(js_config)};",
                f"window.PITCH_LAB_CATALOG={json_for_script(catalog)};"]
     scripts += [f"/* ---- {name} */\n" + script_safe((STATIC / name).read_text(encoding="utf-8"), name) for name in SCRIPTS]

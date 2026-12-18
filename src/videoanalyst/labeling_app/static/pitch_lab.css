@@ -80,6 +80,10 @@ progress{width:100%;height:14px}
 @media (max-width:1700px){#markTools .muted{display:none}}
 @media (max-width:1440px){#markTools button,#linesBtn{font-size:13px;padding:3px 7px}}
 #sourceLink{color:var(--accent);font-size:13px;white-space:nowrap}
+#linesBtn{white-space:nowrap}
+#langBtn{font-size:13px;padding:2px 8px;white-space:nowrap;flex:0 0 auto}
+#langBtn span{color:var(--muted)}
+#langBtn span.on{color:#fff;font-weight:700;text-decoration:underline;text-underline-offset:3px}
 /* export */
 #exportFrames{display:flex;flex-wrap:wrap;gap:8px}
 #exportFrames label{display:flex;flex-direction:column;align-items:center;font-size:13px}
